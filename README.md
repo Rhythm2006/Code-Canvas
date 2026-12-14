@@ -81,23 +81,21 @@ Get-FileHash .\Code-Canvas-*-x64-Setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-**macOS** · Open `Code-Canvas-<version>-arm64.dmg` and drag **Code Canvas** into **Applications**.
-
-The build is **not code-signed** (no Apple Developer certificate is configured),
-so Gatekeeper warns on the first launch:
-
-- **Right-click the app → Open**, then confirm; or
-- clear the quarantine flag once:
-
-  ```bash
-  xattr -dr com.apple.quarantine "/Applications/Code Canvas.app"
-  ```
-
-Each release ships checksums, so you can verify a download first:
+**macOS (Apple silicon)** · Download the **Code-Canvas-mac** artifact from a successful Desktop builds run. Extract the ZIP. Open Terminal in the extracted folder and check the DMG first.
 
 ```bash
 shasum -a 256 -c SHA256SUMS.txt
 ```
+
+If the check reports `OK`, open the DMG, drag **Code Canvas** into **Applications**, eject the disk image and launch the copy in Applications. To verify the installed bundle, run the following command.
+
+```bash
+codesign --verify --deep --strict --verbose=2 "/Applications/Code Canvas.app"
+```
+
+The development build has an ad-hoc signature to check bundle integrity. Apple has not verified the developer or notarized the app. If macOS says it cannot verify the developer and you trust this build, use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
+
+If the checksum or signature fails, or macOS reports that the app is damaged, stop and check that you downloaded the latest Mac artifact and replaced the old app. Keep Gatekeeper enabled. You can also run the app from source using the instructions below.
 
 ---
 
@@ -247,7 +245,7 @@ code-canvas/
 
 ## Known limitations
 
-- **Build targets.** Windows x64 and Apple silicon macOS. Neither installer is code-signed.
+- **Build targets.** Windows x64 and Apple silicon macOS. The Mac app is ad-hoc signed. The Windows installer is unsigned.
 - **Annotations are viewport-anchored.** Drawings don't scroll with the code, so long files read best in shorter chunks.
 - **One terminal.** There's a single shell session, not a panel per project.
 - **Java needs a real JDK** — the macOS stub is detected and rejected.
