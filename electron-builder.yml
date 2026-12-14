@@ -37,9 +37,9 @@ mac:
     - target: dmg
       arch:
         - arm64
-  # No Apple Developer certificate is available on this machine, so skip code
-  # signing to keep local builds working. Remove this once you have an identity.
-  identity: null
+  # Seal the final bundle and nested Electron helpers for Apple silicon.
+  # Public distribution still needs a Developer ID identity and notarization.
+  identity: '-'
 
 dmg:
   title: Code Canvas
