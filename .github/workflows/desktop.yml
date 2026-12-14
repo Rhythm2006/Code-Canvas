@@ -25,7 +25,7 @@ jobs:
             executable: release/win-unpacked/Code Canvas.exe
           - os: macos-latest
             platform: mac
-            executable: release/mac-arm64/Code Canvas.app/Contents/MacOS/Code Canvas
+            executable: release/installed/Code Canvas.app/Contents/MacOS/Code Canvas
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -37,6 +37,20 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist:${{ matrix.platform }}
+      - name: Verify DMG and install the Mac app for testing
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          images=(release/Code-Canvas-*-arm64.dmg)
+          hdiutil verify "${images[0]}"
+          mount_dir="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount_dir" "${images[0]}"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          mkdir -p release/installed
+          ditto "$mount_dir/Code Canvas.app" "release/installed/Code Canvas.app"
+          codesign --verify --deep --strict --verbose=2 "release/installed/Code Canvas.app"
+          codesign --display --verbose=2 "release/installed/Code Canvas.app"
       - run: npm run test:desktop -- "${{ matrix.executable }}"
       - run: npm run checksums
       - uses: actions/upload-artifact@v4
