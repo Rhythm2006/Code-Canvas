@@ -6,13 +6,15 @@
 
 Code Canvas is a learning and teaching tool that lives on your machine. The editor and the canvas share **one surface**: the drawing layer sits transparently above the code, so you can annotate a loop, trace variables, or diagram an algorithm right next to the line it belongs to — then export the whole thing as a single image.
 
-It is a real editor, too: multi-file projects with a file tree, a genuine shell in the output panel that accepts program input, and a runner that compiles and executes **many languages** using the toolchains already installed on your computer.
+Explore a folder in **Graph** to see which files depend on one another, follow backlinks, and add connections of your own. The desktop app targets Windows x64 and Apple silicon Macs.
+
+The editor includes multi-file projects with a file tree, a genuine shell in the output panel that accepts program input, and a runner that compiles and executes **many languages** using the toolchains already installed on your computer.
 
 **[code-canvas-website](https://rhythm2006.github.io/code-canvas-website/)** — the landing page, with the download, install steps and checksums.
 
 ```
 ┌───────────────────────────────────────────────────────────┐
-│  Code Canvas        [ Code | Draw ]        Save   Run      │
+│  Code Canvas     [ Code | Draw | Graph ]   Save   Run      │
 ├──────────────┬────────────────────────────────────────────┤
 │  Explorer    │  main.py                              ●    │
 │   ▸ src/     │                                            │
@@ -33,12 +35,13 @@ It is a real editor, too: multi-file projects with a file tree, a genuine shell 
 
 - **Draw on your code.** A transparent [Excalidraw](https://excalidraw.com/) canvas sits over the [Monaco](https://microsoft.github.io/monaco-editor/) editor. One key flips which layer receives input. No license key and no watermark — the drawing engine is MIT.
 - **Multi-file projects.** A real file tree — create files and folders, rename, and delete to the Trash. Tabs, unsaved-change dots, and *Save all / Close all*.
-- **A real terminal.** The output panel is an [xterm.js](https://xtermjs.org/) terminal backed by a genuine login shell ([node-pty](https://github.com/microsoft/node-pty)). **Run** types your command into that shell, and you can type back to answer `input()` prompts — real stdin, not a mock.
+- **Project graph.** Explore dependencies, Markdown notes and manual links. Search, focus on one file, rearrange nodes, and export a PNG.
+- **A real terminal.** The output panel is an [xterm.js](https://xtermjs.org/) terminal backed by your shell ([node-pty](https://github.com/microsoft/node-pty)). **Run** types your command into that shell, and you can type back to answer `input()` prompts — real stdin, not a mock.
 - **Runs many languages** using toolchains already on your `PATH` — Python, Node/JavaScript, Ruby, PHP, Go, C, C++, Rust, and Java. Compiled languages build to a temp binary and run.
 - **Per-file drawings** are saved with the project, so your annotations travel with the code.
 - **Export** the combined *code + sketch* as a PNG snapshot, or the drawing alone as PNG or SVG.
 - **Remembers your session** — last project, open tabs, mode, terminal height, and window size are restored on launch.
-- **A native macOS feel** — hidden-inset title bar, native vibrancy behind the chrome, and a dark palette shared by the editor, terminal, and canvas.
+- **Native window controls** on Windows, plus a **native macOS feel** — hidden-inset title bar, native vibrancy behind the chrome, and a dark palette shared by the editor, terminal, and canvas.
 
 ---
 
@@ -52,14 +55,15 @@ It is a real editor, too: multi-file projects with a file tree, a genuine shell 
 | Editor | Monaco Editor (`@monaco-editor/react`) |
 | Canvas | Excalidraw (MIT) |
 | Terminal | `@xterm/xterm` + node-pty |
-| Packaging | electron-builder (`.dmg`) |
+| Graph | Babel parser + D3 force layout in a background worker |
+| Packaging | electron-builder (Windows NSIS `.exe`, macOS `.dmg`) |
 
 ---
 
 ## Requirements
 
-- **macOS** on Apple silicon (the packaged build targets `arm64`).
-- **Node.js 18+** to build and run from source.
+- **Windows 10/11 x64** with Windows PowerShell 5.1, or **macOS** on Apple silicon.
+- **Node.js 24** recommended for building from source. The packaged app includes its own runtime.
 - At least one language toolchain on your `PATH` (e.g. `python3`, `node`, `clang++`, `go`, `rustc`). The app detects what you have and reports it in the sidebar.
 
 > Java note: macOS ships `/usr/bin/java` and `/usr/bin/javac` as *stubs* that only prompt you to install a JDK. Code Canvas detects that and tells you to install a real JDK (e.g. `brew install openjdk`) instead of failing cryptically.
@@ -68,8 +72,16 @@ It is a real editor, too: multi-file projects with a file tree, a genuine shell 
 
 ## Install
 
-Grab the latest `Code-Canvas-<version>-arm64.dmg` from the project's Releases
-page, open it, and drag **Code Canvas** into **Applications** — then launch it.
+The [Desktop builds](https://github.com/Rhythm2006/Code-Canvas/actions/workflows/desktop.yml) GitHub Actions workflow creates separate Windows and macOS artifacts. Choose a successful build for your branch and extract the archive. Older releases may only have a Mac build.
+
+**Windows** · Run `Code-Canvas-<version>-x64-Setup.exe` and choose an install location. The installer is unsigned, so Windows may display a SmartScreen warning. Verify its SHA-256 against the included checksum before running it.
+
+```powershell
+Get-FileHash .\Code-Canvas-*-x64-Setup.exe -Algorithm SHA256
+Get-Content .\SHA256SUMS.txt
+```
+
+**macOS** · Open `Code-Canvas-<version>-arm64.dmg` and drag **Code Canvas** into **Applications**.
 
 The build is **not code-signed** (no Apple Developer certificate is configured),
 so Gatekeeper warns on the first launch:
@@ -92,17 +104,11 @@ shasum -a 256 -c SHA256SUMS.txt
 ## Build from source
 
 ```bash
-# 1. Install dependencies
-npm install
-
-# 2. Build the native terminal module against Electron
-npm run rebuild
-
-# 3. Start the app in development
+npm ci
 npm run dev
 ```
 
-`npm run rebuild` is only needed the first time (and again after you reinstall `node_modules`) — node-pty is a native module and must be compiled for Electron's ABI.
+Run the commands in PowerShell on Windows or Terminal on macOS. The pinned version of node-pty ships native binaries for both platforms. On Windows, install the toolchains you need and restart the app after changing `PATH`. For C or C++, use GCC/MinGW-w64 or Clang.
 
 ### Scripts
 
@@ -110,19 +116,45 @@ npm run dev
 |---------|--------------|
 | `npm run dev` | Launch the app with hot reload |
 | `npm run build` | Compile main, preload, and renderer into `out/` |
-| `npm run rebuild` | Rebuild node-pty for Electron |
+| `npm test` | Run graph, storage and shell tests |
+| `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
+| `npm run rebuild` | Optional local rebuild of node-pty with a native compiler |
 | `npm run icon` | Regenerate `build/icon.icns` from the rendered SVG |
 | `npm run dmg:art` | Re-render the `.dmg` window artwork at 1x and 2x |
-| `npm run pack` | Unpacked `.app` in `release/` — quick packaging smoke test |
-| `npm run dist` | Build the distributable **`.dmg`** into `release/` |
+| `npm run pack` | Unpacked desktop app in `release/` — quick packaging smoke test |
+| `npm run dist` | Build an installer for the host platform into `release/` |
+| `npm run dist:win` | Build the x64 NSIS installer on Windows |
+| `npm run dist:mac` | Build the arm64 DMG on macOS |
 | `npm run checksums` | Write `release/SHA256SUMS.txt` for the built artifacts |
 
-After `npm run dist` you'll find the installer and its checksums at:
+Run `npm run checksums` after packaging. The installer and `SHA256SUMS.txt` will be in `release/`.
 
-```
-release/Code-Canvas-<version>-arm64.dmg
-release/SHA256SUMS.txt
-```
+---
+
+## Explore a project
+
+![Graph view of Code Canvas showing the imports and backlinks of App.jsx](docs/project-graph.png)
+
+Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Mac). The graph reads saved files locally. It refreshes when you enter Graph, return from another app, save, or change the file tree. Use **Refresh** to pick up other changes immediately.
+
+- **Follow dependencies.** An arrow from `main.ts` to `utils.ts` means that `main.ts` references `utils.ts`. Select a file to see **Outgoing** links and **Backlinks**. The latter tell you which other files may be affected by a change. **Focus** shows just the selected file and its direct neighbors. **Open file** takes you to the editor.
+- **Add a link.** Select a node, choose a destination under **Add connection**, and click **Link**. A dashed line marks the new relationship. Use **×** beside a manual link to remove it. Automatic links follow the source code.
+- **Organize the view.** Drag a node to pin its position, drag the background to pan, and scroll to zoom. **Fit** centers the current view. **Auto layout** clears all pins. Hide **Isolated files** to reduce clutter. Use the search box to locate any indexed path, including hidden nodes.
+- **Share your map.** **Export graph PNG** captures the current workspace. Manual links and positions live in `.sketch/graph.json` as project-relative paths. They travel with the folder between operating systems. Renames and deletions in the Explorer update those paths. Renaming a file does not rewrite source imports.
+
+### What gets connected automatically?
+
+| File type | Detected references |
+|---|---|
+| JavaScript and TypeScript, including JSX and TSX | Relative imports, re-exports, literal dynamic imports and `require()`, including extensionless and directory-index references |
+| Markdown | Local links such as `[entry](src/main.ts)`, and wiki links such as `[[Plan]]` and `[[Plan#Design\|Overview]]` |
+| Python | Common local `import` and `from … import` statements |
+| C/C++ | Quoted local includes |
+| CSS/SCSS | Quoted `@import` and `@use` paths |
+
+For example, save `export { sum } from './math'` in `index.ts` beside `math.ts`. The graph shows a **re-export** edge. A note containing `[[index.ts]]` adds a backlink from the note. Standalone exports appear as files until another file references them.
+
+The scanner skips symlinks, common dependency and output directories, and unsupported formats. It indexes up to 1,000 files, 3,000 directories and 6,000 automatic links, reading up to 512 KiB per source file and 24 MiB total. The view reports skipped files and parse issues. Computed imports, package aliases and language-specific build rules may need manual links. The graph never executes project code.
 
 ---
 
@@ -136,8 +168,11 @@ release/SHA256SUMS.txt
 
 ### Keyboard shortcuts
 
+On Windows use Ctrl for ⌘, Shift for ⇧, and Enter for ↵. Use Alt+F4 to close the window.
+
 | Shortcut | Action |
 |----------|--------|
+| `⌘⇧G` | Toggle the project graph |
 | `⇧Tab` | Toggle **Code ⇄ Draw** |
 | `⌘↵` | Save & **Run** the active file |
 | `⌘S` / `⌘⇧S` | Save / Save all |
@@ -160,11 +195,14 @@ code-canvas/
 │   ├── render-dmg-background.cjs  # .dmg window artwork (1x + 2x)
 │   ├── sync-excalidraw-assets.cjs # self-hosts Excalidraw fonts/locales
 │   └── checksums.cjs         # SHA-256 for the built artifacts
-├── electron-builder.yml      # .dmg packaging config
+├── electron-builder.yml      # Windows and macOS packaging
 ├── electron.vite.config.mjs
 ├── CHANGELOG.md
 └── src/
     ├── main/index.js         # window + vibrancy, FS/IPC, toolchain resolver, PTY, menu
+    ├── main/graph.mjs        # local reference scanner and layout
+    ├── main/graph-store.mjs  # project-relative links and pins
+    ├── main/platform.mjs     # terminal commands and path conversion
     ├── preload/index.js      # window.api bridge (contextIsolated)
     └── renderer/
         ├── index.html
@@ -175,6 +213,7 @@ code-canvas/
             ├── lib/monaco.js
             └── components/
                 ├── FileTree.jsx     # tree + context menu + keyboard nav
+                ├── ProjectGraph.jsx
                 ├── Tabs.jsx
                 ├── MonacoPane.jsx
                 ├── DrawCanvas.jsx   # Excalidraw wrapper (self-hosted fonts)
@@ -198,7 +237,7 @@ code-canvas/
 
 **Fonts ship with the app.** Excalidraw normally fetches its drawing fonts from a CDN at runtime, which a desktop build must not depend on. `scripts/sync-excalidraw-assets.cjs` copies the fonts and locale bundles out of `node_modules` into the renderer's public folder on every `dev`/`build`, and `window.EXCALIDRAW_ASSET_PATH` points at them — so text renders identically offline.
 
-**The terminal is a real shell.** A single persistent PTY (`id: main`) runs your login shell at the project root. **Run** resolves a toolchain, prints a labelled divider, and *types* the command into that shell — so prompts, `stdin`, colours, and `Ctrl+C` all behave exactly as they do in Terminal.app. Starting a program that reads input is the normal case, not a special one.
+**The terminal is a real shell.** A single persistent PTY (`id: main`) starts at the project root using Windows PowerShell or your Mac shell. Switching projects starts a fresh shell. **Run** resolves a toolchain, prints a labelled divider, and *types* the command into that shell — so prompts, `stdin`, colours, and `Ctrl+C` all behave exactly as they do in a terminal. Starting a program that reads input is the normal case, not a special one.
 
 **Toolchain resolution.** For each language the main process tries a list of candidate executables in order (e.g. C++ tries `clang++`, then `g++`) and uses the first one actually present, caching the result. If none is found you get a plain explanation instead of a confusing shell error.
 
@@ -208,8 +247,7 @@ code-canvas/
 
 ## Known limitations
 
-- **macOS first.** Only the macOS `.dmg` is configured (Apple silicon). Windows/Linux would need extra packaging work.
-- **No code signing.** The app is unsigned, so first launch on another Mac needs a Gatekeeper override.
+- **Build targets.** Windows x64 and Apple silicon macOS. Neither installer is code-signed.
 - **Annotations are viewport-anchored.** Drawings don't scroll with the code, so long files read best in shorter chunks.
 - **One terminal.** There's a single shell session, not a panel per project.
 - **Java needs a real JDK** — the macOS stub is detected and rejected.
@@ -227,7 +265,7 @@ code-canvas/
 - [x] **Release 1.0.0** — `.dmg` window artwork, `CHANGELOG.md`, release checksums, install docs.
 - [ ] Link a shape to a line number; step-through presentation mode; a shared pointer for teaching.
 - [ ] Auto-generated visuals — turn output into sticky notes, diagram a program's flow.
-- [ ] Windows and Linux builds; notarised, signed macOS release.
+- [ ] Linux builds and signed installers.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the release history.
 
