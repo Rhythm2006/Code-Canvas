@@ -1,0 +1,49 @@
+name: Desktop builds
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'test/**'
+      - 'scripts/**'
+      - 'build/**'
+      - 'package*.json'
+      - 'electron*'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            executable: release/win-unpacked/Code Canvas.exe
+          - os: macos-latest
+            platform: mac
+            executable: release/mac-arm64/Code Canvas.app/Contents/MacOS/Code Canvas
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:${{ matrix.platform }}
+      - run: npm run test:desktop -- "${{ matrix.executable }}"
+      - run: npm run checksums
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Code-Canvas-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/SHA256SUMS.txt
