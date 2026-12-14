@@ -5,7 +5,14 @@ import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync, cop
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import pty from 'node-pty'
+import graphWorker from './graph-worker.mjs?nodeWorker'
+import { IGNORED } from './ignored.mjs'
+import { editGraph, readGraphState } from './graph-store.mjs'
+import { uiPath, terminal, runCommand, firstExecutable } from './platform.mjs'
 
+const isMac = process.platform === 'darwin'
+const isWindows = process.platform === 'win32'
+const shellConfig = terminal()
 let projectRoot = null
 const ptys = new Map() // id -> node-pty process
 
@@ -62,12 +69,13 @@ function createWindow() {
     y: b.y,
     minWidth: 900,
     minHeight: 600,
-    // Transparent so the macOS vibrancy material shows through the chrome.
-    backgroundColor: '#00000000',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 18 },
-    vibrancy: 'sidebar',
-    visualEffectState: 'active',
+    ...(isMac ? {
+      backgroundColor: '#00000000',
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 16, y: 18 },
+      vibrancy: 'sidebar',
+      visualEffectState: 'active',
+    } : { backgroundColor: '#262628' }),
     title: 'Code Canvas',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -103,7 +111,6 @@ function sendMenuAction(action) {
 }
 
 function buildMenu() {
-  const isMac = process.platform === 'darwin'
   const act = (label, action, accelerator, extra = {}) => ({
     label,
     accelerator,
@@ -135,6 +142,7 @@ function buildMenu() {
         act('Open Folder…', 'open-folder', 'CmdOrCtrl+O'),
         { type: 'separator' },
         act('Save', 'save', 'CmdOrCtrl+S'),
+        act('Run Active File', 'run', 'CmdOrCtrl+Enter'),
         act('Save All', 'save-all', 'CmdOrCtrl+Shift+S'),
         { type: 'separator' },
         act('Export Snapshot…', 'export-snapshot'),
@@ -149,6 +157,7 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
+        act('Project Graph', 'graph', 'CmdOrCtrl+Shift+G'),
         // The renderer already owns the ⇧Tab shortcut; show it here but don't
         // register it, so ⇧Tab still works for focus traversal in dialogs.
         act('Toggle Code / Draw', 'toggle-mode', 'Shift+Tab', {
@@ -272,10 +281,10 @@ ipcMain.handle('project:open', async () => {
   const res = await dialog.showOpenDialog({ properties: ['openDirectory'] })
   if (res.canceled || !res.filePaths[0]) return null
   projectRoot = res.filePaths[0]
-  return { root: projectRoot, name: basename(projectRoot) }
+  return { root: uiPath(projectRoot), name: basename(projectRoot) || uiPath(projectRoot) }
 })
 
-ipcMain.handle('project:root', () => projectRoot)
+ipcMain.handle('project:root', () => projectRoot && uiPath(projectRoot))
 
 // Restore the last project without showing the picker (Phase C).
 ipcMain.handle('project:setRoot', async (_e, dir) => {
@@ -285,8 +294,8 @@ ipcMain.handle('project:setRoot', async (_e, dir) => {
   } catch {
     return null
   }
-  projectRoot = dir
-  return { root: projectRoot, name: basename(projectRoot) }
+  projectRoot = resolve(dir)
+  return { root: uiPath(projectRoot), name: basename(projectRoot) || uiPath(projectRoot) }
 })
 
 // --- settings --------------------------------------------------------------
@@ -294,16 +303,58 @@ ipcMain.handle('project:setRoot', async (_e, dir) => {
 ipcMain.handle('settings:get', () => settings)
 ipcMain.handle('settings:set', (_e, patch) => saveSettings(patch))
 
-// --- filesystem ------------------------------------------------------------
+// --- project graph ----------------------------------------------------------
 
-const IGNORED = new Set(['node_modules', '.git', '.sketch', '.DS_Store', 'out', 'dist'])
+let scanWorker
+ipcMain.handle('graph:scan', async (_event, root) => {
+  if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
+  const dir = projectRoot
+  let warning
+  const state = await readGraphState(dir).catch(err => {
+    warning = 'Cannot load .sketch/graph.json. ' + err.message
+    return { links: [], positions: {} }
+  })
+  if (dir !== projectRoot) throw new Error('Project changed.')
+  scanWorker?.terminate()
+  return new Promise((resolve, reject) => {
+    const worker = graphWorker({ workerData: { root: dir, state } })
+    scanWorker = worker
+    worker.once('message', data => resolve({ ...data, warning }))
+    worker.once('error', reject)
+    worker.once('exit', () => {
+      if (worker === scanWorker) scanWorker = null
+      reject(new Error('Graph scan interrupted.'))
+    })
+  })
+})
+
+ipcMain.handle('graph:edit', async (_event, root, edit) => {
+  if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
+  if (!['link', 'unlink', 'move', 'layout'].includes(edit.type)) throw new Error('Invalid graph action.')
+  await editGraph(projectRoot, edit)
+})
+
+async function remapGraph(root, path, target) {
+  try {
+    await editGraph(root, {
+      type: target ? 'rename' : 'delete',
+      source: uiPath(relative(root, path)),
+      target: target && uiPath(relative(root, target)),
+    })
+  } catch (err) {
+    // A broken graph sidecar must never prevent a file operation.
+    logError('graph', err)
+  }
+}
+
+// --- filesystem ------------------------------------------------------------
 
 ipcMain.handle('fs:readDir', async (_e, dir) => {
   const abs = safePath(dir)
   const entries = await readdir(abs, { withFileTypes: true })
   return entries
     .filter((e) => !IGNORED.has(e.name))
-    .map((e) => ({ name: e.name, path: join(abs, e.name), isDir: e.isDirectory() }))
+    .map((e) => ({ name: e.name, path: uiPath(join(abs, e.name)), isDir: e.isDirectory() }))
     .sort((a, b) =>
       a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1
     )
@@ -340,7 +391,7 @@ ipcMain.handle('fs:createFile', async (_e, { dir, name }) => {
   }
   await mkdir(dirname(abs), { recursive: true })
   await writeFile(abs, '', 'utf8')
-  return abs
+  return uiPath(abs)
 })
 
 ipcMain.handle('fs:createDir', async (_e, { dir, name }) => {
@@ -353,10 +404,11 @@ ipcMain.handle('fs:createDir', async (_e, { dir, name }) => {
     /* ENOENT = good */
   }
   await mkdir(abs, { recursive: true })
-  return abs
+  return uiPath(abs)
 })
 
 ipcMain.handle('fs:rename', async (_e, { path: p, newName }) => {
+  const root = projectRoot
   const abs = safePath(p)
   const target = safePath(join(dirname(abs), newName))
   try {
@@ -368,13 +420,16 @@ ipcMain.handle('fs:rename', async (_e, { path: p, newName }) => {
   }
   const { rename } = await import('node:fs/promises')
   await rename(abs, target)
-  return target
+  await remapGraph(root, abs, target)
+  return uiPath(target)
 })
 
 ipcMain.handle('fs:delete', async (_e, p) => {
   const abs = safePath(p)
   // Move to the OS Trash rather than a permanent delete — recoverable.
+  const root = projectRoot
   await shell.trashItem(abs)
+  await remapGraph(root, abs)
   return true
 })
 
@@ -422,10 +477,12 @@ const TOOLCHAINS = [
 
 function which(cmd) {
   return new Promise((resolvePromise) => {
-    const child = spawn(process.platform === 'win32' ? 'where' : 'which', [cmd])
+    const child = spawn(isWindows ? 'where.exe' : 'which', isWindows ? [`$PATH:${cmd}.exe`] : [cmd], {
+      windowsHide: true,
+    })
     let out = ''
     child.stdout.on('data', (d) => (out += d))
-    child.on('close', (code) => resolvePromise(code === 0 ? out.trim().split('\n')[0] : null))
+    child.on('close', (code) => resolvePromise(code === 0 ? firstExecutable(out) : null))
     child.on('error', () => resolvePromise(null))
   })
 }
@@ -441,10 +498,6 @@ ipcMain.handle('toolchains:detect', async () => {
 })
 
 // --- terminal (PTY) --------------------------------------------------------
-
-function shellPath() {
-  return process.env.SHELL || '/bin/zsh'
-}
 
 // Sending to a renderer that has already gone away throws "Object has been
 // destroyed"; the PTY can outlive the window, so guard every send.
@@ -464,7 +517,9 @@ function startPty(event, id, { command = null, cwd, cols = 100, rows = 30 }) {
   const safeCols = Number.isFinite(cols) && cols > 1 ? cols : 100
   const safeRows = Number.isFinite(rows) && rows > 1 ? rows : 30
 
-  const p = pty.spawn(shellPath(), command ? ['-c', command] : [], {
+  const p = pty.spawn(shellConfig.shell, command
+    ? [...shellConfig.args, isWindows ? '-Command' : '-c', command]
+    : shellConfig.args, {
     name: 'xterm-256color',
     cols: safeCols,
     rows: safeRows,
@@ -480,7 +535,8 @@ function startPty(event, id, { command = null, cwd, cols = 100, rows = 30 }) {
   })
   p.onExit(({ exitCode }) => {
     // Only remove from the map if this is still the active pty for `id`.
-    if (ptys.get(id) === p) ptys.delete(id)
+    if (ptys.get(id) !== p) return
+    ptys.delete(id)
     console.log(`[pty] ${id} exited (code ${exitCode}) after ${bytes} bytes`)
     send(event, 'pty:exit', { id, code: exitCode })
   })
@@ -520,10 +576,6 @@ ipcMain.handle('pty:kill', (_e, id) => {
 
 // --- running files ---------------------------------------------------------
 
-function shq(s) {
-  return `'${String(s).replace(/'/g, `'\\''`)}'`
-}
-
 // Toolchain resolution: for each language, try these executables in order and
 // use the first one actually present on PATH. Cached for the session.
 const toolchainCache = new Map()
@@ -549,38 +601,18 @@ function outPath() {
 // Each language: a friendly label, candidate executables, and how to build the
 // command. Compiled languages compile to a temp binary then run it.
 const RUNNERS = {
-  '.py': { label: 'Python', candidates: ['python3', 'python'], make: (exe, f) => `${shq(exe)} ${shq(f)}` },
-  '.js': { label: 'Node', candidates: ['node'], make: (exe, f) => `${shq(exe)} ${shq(f)}` },
-  '.mjs': { label: 'Node', candidates: ['node'], make: (exe, f) => `${shq(exe)} ${shq(f)}` },
-  '.cjs': { label: 'Node', candidates: ['node'], make: (exe, f) => `${shq(exe)} ${shq(f)}` },
-  '.rb': { label: 'Ruby', candidates: ['ruby'], make: (exe, f) => `${shq(exe)} ${shq(f)}` },
-  '.php': { label: 'PHP', candidates: ['php'], make: (exe, f) => `${shq(exe)} ${shq(f)}` },
-  '.go': { label: 'Go', candidates: ['go'], make: (exe, f) => `${shq(exe)} run ${shq(f)}` },
-  '.c': {
-    label: 'C',
-    candidates: ['clang', 'gcc', 'cc'],
-    make: (exe, f, out) => `${shq(exe)} ${shq(f)} -o ${shq(out)} && ${shq(out)}`,
-  },
-  '.cpp': {
-    label: 'C++',
-    candidates: ['clang++', 'g++'],
-    make: (exe, f, out) => `${shq(exe)} ${shq(f)} -o ${shq(out)} && ${shq(out)}`,
-  },
-  '.cc': {
-    label: 'C++',
-    candidates: ['clang++', 'g++'],
-    make: (exe, f, out) => `${shq(exe)} ${shq(f)} -o ${shq(out)} && ${shq(out)}`,
-  },
-  '.cxx': {
-    label: 'C++',
-    candidates: ['clang++', 'g++'],
-    make: (exe, f, out) => `${shq(exe)} ${shq(f)} -o ${shq(out)} && ${shq(out)}`,
-  },
-  '.rs': {
-    label: 'Rust',
-    candidates: ['rustc'],
-    make: (exe, f, out) => `${shq(exe)} ${shq(f)} -o ${shq(out)} && ${shq(out)}`,
-  },
+  '.py': { label: 'Python', candidates: isWindows ? ['python', 'python3'] : ['python3', 'python'] },
+  '.js': { label: 'Node', candidates: ['node'] },
+  '.mjs': { label: 'Node', candidates: ['node'] },
+  '.cjs': { label: 'Node', candidates: ['node'] },
+  '.rb': { label: 'Ruby', candidates: ['ruby'] },
+  '.php': { label: 'PHP', candidates: ['php'] },
+  '.go': { label: 'Go', candidates: ['go'], args: ['run'] },
+  '.c': { label: 'C', candidates: ['clang', 'gcc', 'cc'], compile: true },
+  '.cpp': { label: 'C++', candidates: ['clang++', 'g++'], compile: true },
+  '.cc': { label: 'C++', candidates: ['clang++', 'g++'], compile: true },
+  '.cxx': { label: 'C++', candidates: ['clang++', 'g++'], compile: true },
+  '.rs': { label: 'Rust', candidates: ['rustc'], compile: true },
 }
 
 // Java is special: needs javac + java and the class name (not the file path).
@@ -589,17 +621,17 @@ async function javaPlan(file) {
   const java = await resolveExe(['java'])
   // macOS ships stub binaries at /usr/bin/java(c) that pop a "install a JDK"
   // dialog instead of running. Treat those as "not installed".
-  const isStub = (p) => p === '/usr/bin/javac' || p === '/usr/bin/java'
+  const isStub = (p) => isMac && (p === '/usr/bin/javac' || p === '/usr/bin/java')
   if (!javac || !java || isStub(javac) || isStub(java)) {
     return {
       error:
-        'Java runtime not found — only the macOS stub is installed. Install a JDK (e.g. `brew install openjdk`) and try again.',
+        'Install a JDK and add java and javac to PATH, then restart Code Canvas.',
     }
   }
   const cls = basename(file, extname(file))
   const out = outPath()
-  const command = `${shq(javac)} -d ${shq(out)} ${shq(file)} && ${shq(java)} -cp ${shq(out)} ${shq(cls)}`
-  return { command, label: 'Java', exe: javac }
+  await mkdir(out, { recursive: true })
+  return { commands: [[javac, '-d', out, file], [java, '-cp', out, cls]], label: 'Java', exe: javac }
 }
 
 async function planRun(file) {
@@ -613,10 +645,15 @@ async function planRun(file) {
   if (!exe) {
     return { error: `${runner.label} not found on PATH (tried: ${runner.candidates.join(', ')}).` }
   }
-  return { command: runner.make(exe, file, outPath()), label: runner.label, exe }
+  const out = outPath() + shellConfig.suffix
+  const commands = runner.compile
+    ? [[exe, file, '-o', out], [out]]
+    : [[exe, ...(runner.args || []), file]]
+  return { commands, label: runner.label, exe }
 }
 
 ipcMain.handle('run:file', async (event, { id = 'main', file }) => {
+  const root = projectRoot
   let abs
   try {
     abs = safePath(file)
@@ -640,12 +677,13 @@ ipcMain.handle('run:file', async (event, { id = 'main', file }) => {
   }
 
   const plan = await planRun(abs)
+  if (root !== projectRoot) return
   if (plan.error) {
     send(event, 'pty:data', { id, data: `\r\n\x1b[31m${plan.error}\x1b[0m\r\n` })
     return
   }
 
-  const command = projectRoot ? `cd ${shq(projectRoot)} && ${plan.command}` : plan.command
+  const command = runCommand(root, plan.commands)
 
   let p = ptys.get(id)
   if (!p) {
@@ -661,6 +699,6 @@ ipcMain.handle('run:file', async (event, { id = 'main', file }) => {
   console.log(`[run] ${abs}\n[run] -> ${command}`)
   setTimeout(() => {
     const live = ptys.get(id)
-    if (live) live.write(`${command}\n`)
+    if (live === p) live.write(command + shellConfig.enter)
   }, 80)
 })

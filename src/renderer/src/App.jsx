@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import ProjectGraph from './components/ProjectGraph'
 import FileTree from './components/FileTree'
 import Tabs from './components/Tabs'
 import MonacoPane from './components/MonacoPane'
@@ -10,6 +11,7 @@ import { exportToBlob, exportToSvg, restore, serializeAsJSON } from '@excalidraw
 import './App.css'
 
 const SIDECAR = '/.sketch/drawings.json'
+const isMac = window.api.platform === 'darwin'
 const PTY_ID = 'main'
 const nameOf = (p) => p.split('/').pop()
 
@@ -24,10 +26,11 @@ export default function App() {
   const [projectName, setProjectName] = useState('')
   const [files, setFiles] = useState([]) // open files: { path, name, content, dirty }
   const [activePath, setActivePath] = useState(null)
-  const [mode, setMode] = useState('code') // 'code' | 'draw'
+  const [mode, setMode] = useState('code') // 'code' | 'draw' | 'graph'
   const [toolchains, setToolchains] = useState({})
   const [outputHeight, setOutputHeight] = useState(220)
   const [dialog, setDialog] = useState(null)
+  const [saveVersion, setSaveVersion] = useState(0)
   const [treeVersion, setTreeVersion] = useState(0)
   const [sessionReady, setSessionReady] = useState(false)
   const [drawingPaths, setDrawingPaths] = useState(() => new Set())
@@ -122,6 +125,8 @@ export default function App() {
 
   // --- project --------------------------------------------------------------
   const applyProject = async (res) => {
+    clearTimeout(saveTimerRef.current)
+    latestSceneRef.current = null
     setRoot(res.root)
     setProjectName(res.name)
     // Remember this project (most-recent first, no duplicates).
@@ -143,8 +148,6 @@ export default function App() {
     }
     setDrawingPaths(hasDrawings)
 
-    // Point the shell at the new project.
-    window.api.ptyWrite(PTY_ID, `cd ${JSON.stringify(res.root)}\n`)?.catch?.(() => {})
     window.api.detectToolchains().then(setToolchains).catch(() => {})
   }
 
@@ -194,6 +197,7 @@ export default function App() {
         if (!alive) return
         if (res) {
           await applyProject(res)
+          if (s.mode === 'graph') setMode('graph')
           const paths = Array.isArray(s.openFiles) ? s.openFiles : []
           const restored = []
           for (const p of paths) {
@@ -252,6 +256,7 @@ export default function App() {
     if (entry.isDir) return
     const existing = files.find((f) => f.path === entry.path)
     if (existing) {
+      if (mode === 'graph') setMode('code')
       setActivePath(entry.path)
       return
     }
@@ -273,6 +278,7 @@ export default function App() {
     const f = files.find((x) => x.path === activePath)
     if (!f) return
     await window.api.writeFile(f.path, f.content)
+    setSaveVersion(v => v + 1)
     setFiles((prev) => prev.map((x) => (x.path === activePath ? { ...x, dirty: false } : x)))
   }
 
@@ -280,6 +286,7 @@ export default function App() {
     const dirty = files.filter((f) => f.dirty)
     if (!dirty.length) return
     await Promise.all(dirty.map((f) => window.api.writeFile(f.path, f.content)))
+    setSaveVersion(v => v + 1)
     setFiles((prev) => prev.map((f) => ({ ...f, dirty: false })))
   }
 
@@ -408,33 +415,17 @@ export default function App() {
           const target = await window.api.rename(entry.path, newName)
           setDialog(null)
           bumpTree()
-          // Repoint open tabs (the entry itself, or files inside a renamed dir).
-          setFiles((prev) =>
-            prev.map((f) => {
-              if (f.path === entry.path) return { ...f, path: target, name: newName }
-              if (entry.isDir && f.path.startsWith(entry.path + '/')) {
-                const np = target + f.path.slice(entry.path.length)
-                return { ...f, path: np, name: nameOf(np) }
-              }
-              return f
-            })
-          )
-          const d = drawingsRef.current[entry.path]
-          if (d) {
-            delete drawingsRef.current[entry.path]
-            drawingsRef.current[target] = d
-          }
-          setDrawingPaths((prev) => {
-            const next = new Set()
-            for (const p of prev) {
-              if (p === entry.path) next.add(target)
-              else if (entry.isDir && p.startsWith(entry.path + '/'))
-                next.add(target + p.slice(entry.path.length))
-              else next.add(p)
-            }
-            return next
-          })
-          if (activePathRef.current === entry.path) setActivePath(target)
+          const remap = path => path === entry.path || (entry.isDir && path?.startsWith(entry.path + '/'))
+            ? target + path.slice(entry.path.length) : path
+          setFiles(prev => prev.map(f => ({ ...f, path: remap(f.path), name: nameOf(remap(f.path)) })))
+          captureScene(activePathRef.current)
+          if (latestSceneRef.current) latestSceneRef.current.path = remap(latestSceneRef.current.path)
+          prevPathRef.current = remap(prevPathRef.current)
+          drawingsRef.current = Object.fromEntries(Object.entries(drawingsRef.current)
+            .map(([path, scene]) => [remap(path), scene]))
+          setDrawingPaths(prev => new Set([...prev].map(remap)))
+          setActivePath(remap)
+          scheduleSaveDrawings()
         } catch (err) {
           showError('Could not rename', err)
         }
@@ -484,12 +475,13 @@ export default function App() {
   const run = async () => {
     const f = files.find((x) => x.path === activePath)
     if (!f) return
+    if (mode === 'graph') setMode('code')
     // Save first: Run must compile what's in the editor, not stale bytes on disk.
     try {
       await window.api.writeFile(f.path, f.content)
       setFiles((prev) => prev.map((x) => (x.path === activePath ? { ...x, dirty: false } : x)))
     } catch (err) {
-      window.api.ptyWrite(PTY_ID, `\n# could not save before run: ${err.message}\n`)
+      showError('Could not save before run', err)
       return
     }
     window.api.runFile(PTY_ID, activePath)
@@ -513,6 +505,7 @@ export default function App() {
       },
       run,
       stop,
+      graph: () => root && setMode(mode === 'graph' ? 'code' : 'graph'),
       'toggle-mode': toggleMode,
       'export-snapshot': exportSnapshot,
       'clear-terminal': () => termApiRef.current?.clear(),
@@ -645,7 +638,7 @@ export default function App() {
   useEffect(() => {
     if (mode === 'draw') {
       canvasContainer()?.focus?.()
-    } else {
+    } else if (mode === 'code') {
       const active = document.activeElement
       if (active && canvasWrapRef.current?.contains(active)) active.blur?.()
       monacoRef.current?.focus()
@@ -670,7 +663,7 @@ export default function App() {
     const onKeyDown = (e) => {
       // ⇧Tab is the one shortcut the menu deliberately does not register, so it
       // still works for focus traversal everywhere else.
-      if (e.shiftKey && e.code === 'Tab') {
+      if (e.shiftKey && e.code === 'Tab' && !e.target.closest('.project-graph, .modal')) {
         e.preventDefault()
         toggleMode()
       }
@@ -745,7 +738,7 @@ export default function App() {
     .map(([name]) => name)
 
   return (
-    <div className="app">
+    <div className={`app ${isMac ? 'mac' : 'native-frame'} ${mode === 'graph' ? 'graph-open' : ''}`}>
       <header className="toolbar">
         <span className="brand">Code Canvas</span>
         <button onClick={openFolder}>Open Folder</button>
@@ -755,7 +748,7 @@ export default function App() {
           className="segmented"
           role="group"
           aria-label="Mode"
-          title="Toggle code / draw (⇧Tab)"
+          title="Switch workspace"
         >
           <button
             className={mode === 'code' ? 'on' : ''}
@@ -768,6 +761,14 @@ export default function App() {
             onClick={() => setMode('draw')}
           >
             Draw
+          </button>
+          <button
+            disabled={!root}
+            className={mode === 'graph' ? 'on' : ''}
+            title={isMac ? 'Project graph (⌘⇧G)' : 'Project graph (Ctrl+Shift+G)'}
+            onClick={() => setMode('graph')}
+          >
+            Graph
           </button>
         </div>
 
@@ -782,64 +783,70 @@ export default function App() {
             </button>
           )}
 
-          <div className="dropdown">
-            <button
-              onClick={() => setExportOpen((o) => !o)}
-              title="Export a snapshot or the drawing"
-            >
-              Export ▾
-            </button>
-            {exportOpen && (
-              <div className="dropdown-menu" onMouseDown={(e) => e.stopPropagation()}>
+          {mode === 'graph' ? (
+            <button onClick={exportSnapshot}>Export graph PNG</button>
+          ) : (
+            <>
+              <div className="dropdown">
                 <button
-                  onClick={() => {
-                    setExportOpen(false)
-                    exportSnapshot()
-                  }}
+                  onClick={() => setExportOpen((o) => !o)}
+                  title="Export a snapshot or the drawing"
                 >
-                  Snapshot (code + sketch) — PNG…
+                  Export ▾
                 </button>
-                <button
-                  disabled={!activePath}
-                  onClick={() => {
-                    setExportOpen(false)
-                    exportDrawing('png')
-                  }}
-                >
-                  Drawing only — PNG…
-                </button>
-                <button
-                  disabled={!activePath}
-                  onClick={() => {
-                    setExportOpen(false)
-                    exportDrawing('svg')
-                  }}
-                >
-                  Drawing only — SVG…
-                </button>
+                {exportOpen && (
+                  <div className="dropdown-menu" onMouseDown={(e) => e.stopPropagation()}>
+                    <button
+                      onClick={() => {
+                        setExportOpen(false)
+                        exportSnapshot()
+                      }}
+                    >
+                      Snapshot (code + sketch) — PNG…
+                    </button>
+                    <button
+                      disabled={!activePath}
+                      onClick={() => {
+                        setExportOpen(false)
+                        exportDrawing('png')
+                      }}
+                    >
+                      Drawing only — PNG…
+                    </button>
+                    <button
+                      disabled={!activePath}
+                      onClick={() => {
+                        setExportOpen(false)
+                        exportDrawing('svg')
+                      }}
+                    >
+                      Drawing only — SVG…
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
 
-          <button
-            className="btn-ghost"
-            onClick={saveActive}
-            disabled={!activePath}
-            title="Save active file (⌘S)"
-          >
-            Save
-          </button>
-          <button
-            className="btn-primary"
-            onClick={run}
-            disabled={!activePath}
-            title="Save & run active file (⌘↵)"
-          >
-            Run
-          </button>
-          <button className="btn-danger" onClick={stop} title="Send Ctrl+C to the terminal">
-            Stop
-          </button>
+              <button
+                className="btn-ghost"
+                onClick={saveActive}
+                disabled={!activePath}
+                title={isMac ? 'Save active file (⌘S)' : 'Save active file (Ctrl+S)'}
+              >
+                Save
+              </button>
+              <button
+                className="btn-primary"
+                onClick={run}
+                disabled={!activePath}
+                title={isMac ? 'Save & run active file (⌘↵)' : 'Save & run active file (Ctrl+Enter)'}
+              >
+                Run
+              </button>
+              <button className="btn-danger" onClick={stop} title="Send Ctrl+C to the terminal">
+                Stop
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -879,14 +886,28 @@ export default function App() {
           <Tabs
             files={files}
             activePath={activePath}
-            onSelect={setActivePath}
+            onSelect={path => {
+              setActivePath(path)
+              if (mode === 'graph') setMode('code')
+            }}
             onClose={closeTab}
             onSaveAll={saveAll}
             onCloseAll={closeAllTabs}
           />
 
           <div className={`workspace mode-${mode}`}>
-            <div className="editor-layer">
+            {root && mode === 'graph' && (
+              <ProjectGraph
+                key={root}
+                root={root}
+                version={treeVersion + saveVersion}
+                onRefresh={bumpTree}
+                onOpen={id => openFile({
+                  path: root.replace(/\/$/, '') + '/' + id, name: nameOf(id),
+                })}
+              />
+            )}
+            <div className="editor-layer" inert={mode === 'graph'}>
               {!sessionReady ? (
                 // First paint happens before the saved session (last folder +
                 // open files) has been restored. Show a neutral pane instead
@@ -915,9 +936,9 @@ export default function App() {
               )}
             </div>
 
-            <div className="canvas-wrap" ref={canvasWrapRef}>
+            <div className="canvas-wrap" ref={canvasWrapRef} inert={mode !== 'draw'}>
               <DrawCanvas
-                chromeHidden={mode === 'code'}
+                chromeHidden={mode !== 'draw'}
                 onReady={(api) => {
                   canvasRef.current = api
                   setCanvasReady(true)
@@ -947,6 +968,7 @@ export default function App() {
               </div>
             </div>
             <Terminal
+              key={root}
               ptyId={PTY_ID}
               cwd={root}
               onReady={(api) => {

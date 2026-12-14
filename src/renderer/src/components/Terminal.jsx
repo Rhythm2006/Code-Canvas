@@ -15,7 +15,7 @@ export default function Terminal({ ptyId = 'main', cwd, onReady }) {
     const dims = (fit && fit.proposeDimensions()) || { cols: 100, rows: 30 }
     window.api
       .ptyStart({ id: ptyId, command: null, cwd: cwdRef.current, cols: dims.cols, rows: dims.rows })
-      .catch(() => {})
+      .catch(err => termRef.current?.writeln('Could not start shell. ' + err.message))
   }
 
   useEffect(() => {

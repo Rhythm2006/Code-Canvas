@@ -618,6 +618,8 @@
   pointer-events: none;
 }
 
+.mode-code .canvas-wrap .layer-ui__wrapper { display: none; }
+
 .mode-draw .editor-layer {
   pointer-events: none;
 }
@@ -859,3 +861,17 @@
 .modal-actions .btn-danger:hover:not(:disabled) {
   background: #ff5f55;
 }
+
+.native-frame .toolbar {
+  padding-left: 14px;
+  -webkit-app-region: no-drag;
+}
+
+.toolbar .brand, .toolbar button { white-space: nowrap; }
+@media (max-width: 1000px) {
+  .toolbar .project-name { display: none; }
+  .toolbar button { padding-inline: 8px; }
+}
+
+.mode-graph .canvas-wrap, .mode-graph .editor-layer { opacity: 0; pointer-events: none; }
+.graph-open .terminal, .graph-open .resizer, .graph-open .tabs { display: none; }

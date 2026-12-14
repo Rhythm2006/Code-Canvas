@@ -44,7 +44,7 @@ export default function Tabs({
       {files.length > 0 && (
         <div className="tabs-actions">
           <button
-            title="Save all (⌘⇧S)"
+            title={window.api.platform === 'darwin' ? 'Save all (⌘⇧S)' : 'Save all (Ctrl+Shift+S)'}
             onClick={onSaveAll}
             disabled={!anyDirty}
           >

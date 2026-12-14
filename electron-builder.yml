@@ -1,6 +1,6 @@
-# electron-builder configuration — produces a distributable macOS .dmg.
-# Usage: npm run dist   (build the .dmg)
-#        npm run pack   (unpacked .app in release/, faster for testing)
+# Build on the target OS with npm run dist. Use npm run pack for an unpacked app.
+# node-pty 1.1 ships Node-API prebuilds for both targets.
+npmRebuild: false
 
 appId: com.codecanvas.app
 productName: Code Canvas
@@ -18,7 +18,9 @@ files:
   - '!**/*'
   - 'out/**'
   - 'node_modules/node-pty/**'
-  - '!node_modules/node-pty/prebuilds/win32-*/**'
+  - '!node_modules/node-pty/prebuilds/win32-arm64/**'
+  - '!node_modules/node-pty/prebuilds/**/*.pdb'
+  - '!node_modules/node-pty/build/**'
   - '!node_modules/node-pty/prebuilds/darwin-x64/**'
   - 'package.json'
 
@@ -60,3 +62,15 @@ dmg:
       y: 190
       type: link
       path: /Applications
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  artifactName: 'Code-Canvas-${version}-${arch}-Setup.exe'
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

@@ -1,10 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
 const api = {
+  platform: process.platform,
   // project
   openFolder: () => ipcRenderer.invoke('project:open'),
   setProjectRoot: (dir) => ipcRenderer.invoke('project:setRoot', dir),
   getProjectRoot: () => ipcRenderer.invoke('project:root'),
+
+  scanGraph: (root) => ipcRenderer.invoke('graph:scan', root),
+  editGraph: (root, edit) => ipcRenderer.invoke('graph:edit', root, edit),
 
   // filesystem (scoped to the open project)
   readDir: (p) => ipcRenderer.invoke('fs:readDir', p),

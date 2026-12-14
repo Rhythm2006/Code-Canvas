@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import Editor from '@monaco-editor/react'
 import { SKETCH_THEME } from '../lib/monaco'
 
@@ -63,6 +64,8 @@ export function tabSizeFor(path) {
 }
 
 export default function MonacoPane({ path, value, onChange, onSave, onReady }) {
+  const save = useRef(onSave)
+  save.current = onSave
   return (
     <Editor
       path={path}
@@ -72,7 +75,7 @@ export default function MonacoPane({ path, value, onChange, onSave, onReady }) {
       height="100%"
       onChange={(v) => onChange(v ?? '')}
       onMount={(editor, monaco) => {
-        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => onSave?.())
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save.current?.())
         onReady?.(editor)
       }}
       options={{

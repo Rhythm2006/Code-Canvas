@@ -5,14 +5,14 @@
 //     shasum -a 256 -c "release/SHA256SUMS.txt"
 //
 // Output is the standard `<hash>  <name>` format that `shasum`/`sha256sum`
-// both accept, one line per .dmg (and .zip, if one is ever produced).
+// both accept, one line per installer or archive.
 
 const { createHash } = require('node:crypto')
 const { createReadStream, readdirSync, writeFileSync, statSync } = require('node:fs')
-const { join } = require('node:path')
+const { join, basename } = require('node:path')
 
 const RELEASE_DIR = join(__dirname, '..', 'release')
-const EXTENSIONS = ['.dmg', '.zip']
+const EXTENSIONS = ['.dmg', '.zip', '.exe']
 
 function sha256(file) {
   return new Promise((resolve, reject) => {
@@ -52,7 +52,7 @@ async function main() {
   console.log('[checksums] SHA-256')
   for (const file of files) {
     const digest = await sha256(file)
-    const name = file.slice(file.lastIndexOf('/') + 1)
+    const name = basename(file)
     const size = statSync(file).size
     lines.push(`${digest}  ${name}`)
     console.log(`  ${digest}  ${name}  (${human(size)})`)

@@ -22,8 +22,13 @@
     "icon": "electron scripts/render-icon.cjs && bash scripts/make-icns.sh",
     "dmg:art": "electron scripts/render-dmg-background.cjs --scale=1 && electron scripts/render-dmg-background.cjs --scale=2",
     "checksums": "node scripts/checksums.cjs",
-    "pack": "npm run build && electron-builder --mac --dir",
-    "dist": "npm run build && electron-builder --mac"
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --publish never",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --arm64 --publish never",
+    "test": "node --test",
+    "postinstall": "node scripts/prepare-terminal.cjs",
+    "test:desktop": "node scripts/desktop-smoke.cjs"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",
@@ -36,11 +41,14 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.9",
     "@electron/rebuild": "^4.2.1",
     "@vitejs/plugin-react": "^6.1.2",
+    "d3-force": "^3.0.0",
     "electron": "^44.8.0",
     "electron-builder": "^26.15.3",
     "electron-vite": "^6.0.0",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "playwright-core": "^1.66.0"
   }
 }
