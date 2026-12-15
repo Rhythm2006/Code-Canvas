@@ -8,7 +8,7 @@
   font-size: 13px;
   user-select: none;
 }
-.project-graph :is(button, input[type=search], select) {
+.project-graph :where(button, input[type=search], select) {
   font: inherit;
   font-size: 12px;
   color: inherit;
@@ -91,7 +91,7 @@
 .graph-tools button { box-shadow: 0 2px 5px #0002; }
 .graph-tools button:nth-child(-n+2) { font-size: 16px; padding: 2px 10px; }
 .graph-inspector {
-  width: clamp(225px, 23vw, 290px);
+  width: clamp(255px, 25vw, 350px);
   padding: 16px;
   background: #22242a;
   border-left: 1px solid var(--separator);
@@ -136,13 +136,12 @@
   .graph-footer .graph-tip { display: none; }
 }
 
-.graph-stage .graph-edge:is(:hover, :focus-visible, [aria-pressed=true]) path:last-child {
+.graph-stage .graph-edge:is([data-traced], :hover, :focus-visible, [aria-pressed=true]) path:last-child {
   stroke: #88e5cc;
   stroke-width: 3px;
   opacity: 1;
 }
 .graph-stage .graph-edge:focus-visible { outline: none; }
-.graph-inspector { width: clamp(255px, 25vw, 350px); }
 .graph-relation { gap: 2px; }
 .graph-relation .graph-explain { flex: none; background: #292f39; }
 .graph-explain small { color: #afcdf8; }

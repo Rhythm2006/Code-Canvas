@@ -189,6 +189,7 @@ async function testDesktop() {
     await page.locator('.impact-list').getByText('checkout.ts').click()
     assert.deepEqual(await page.locator('.impact-trace button').allTextContents(),
       ['checkout.ts', '→ index.ts', '→ prices.ts'])
+    assert.equal(await page.locator('.graph-edge[data-traced]').count(), 2)
     const png = join(profile, 'impact.png')
     await app.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath })

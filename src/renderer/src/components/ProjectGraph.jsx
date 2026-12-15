@@ -51,6 +51,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const saved = viewRef.current.root === root ? viewRef.current : {}
   const [inspection, setInspection] = useState(saved.inspection ?? null)
   const [expanded, setExpanded] = useState(saved.expanded ?? false)
+  const [trace, setTrace] = useState(saved.trace ?? null)
   const [impact, setImpact] = useState(saved.impact ?? false)
   const [depth, setDepth] = useState(saved.depth ?? 1000)
   const inspector = useRef(null)
@@ -68,8 +69,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const svg = useRef(null)
   const drag = useRef(null)
   useLayoutEffect(() => {
-    viewRef.current = { root, selection, local, isolated, camera, inspection, expanded, impact, depth, query }
-  }, [root, selection, local, isolated, camera, inspection, expanded, impact, depth, query])
+    viewRef.current = { root, selection, local, isolated, camera, inspection, expanded, impact, depth, trace, query }
+  }, [root, selection, local, isolated, camera, inspection, expanded, impact, depth, trace, query])
 
   useEffect(() => {
     let current = true
@@ -112,6 +113,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const outgoing = graph.links.filter(l => l.source === selection)
   const analysis = useMemo(() => selection && analyzeImpact(selection, graph.links), [selection, graph.links])
   const showingImpact = impact && !!selection
+  const path = showingImpact && trace && analysis.distance.get(trace) <= depth ? analysis.pathToStart(trace) : []
+  const route = new Map(path.map((id, i) => [id, path[i + 1]]))
   const focus = hover || (showingImpact ? null : selection)
   const neighbors = new Set([focus])
   for (const { source, target } of graph.links) {
@@ -145,6 +148,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   function select(id, reveal = false) {
     setExpanded(false)
     setImpact(false)
+    setTrace(null)
     setInspection(null)
     setSelection(id)
     setHover(null)
@@ -258,10 +262,10 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
                 <path d="M0 0L8 4L0 8Z" fill="context-stroke" />
               </marker>
             </defs>
-            <GraphEdges links={links} points={points} focus={focus} selected={inspected} onInspect={inspect} />
+            <GraphEdges route={route} links={links} points={points} focus={focus} selected={inspected} onInspect={inspect} />
             {nodes.map(({ id }) => {
               const { x, y, r } = points.get(id)
-              const active = id === focus || id === selection
+              const active = id === focus || id === selection || route.has(id)
               const color = !showingImpact ? colors[category(id)]
                 : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
                 : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
@@ -313,7 +317,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
               setCamera(null)
             }}>Impact</button>
           </div>
-          {showingImpact && <GraphImpact analysis={analysis} graph={graph} depth={depth}
+          {showingImpact && <GraphImpact path={path} onTrace={setTrace} analysis={analysis} graph={graph} depth={depth}
             onDepth={value => { setDepth(value); setCamera(null) }} onSelect={id => select(id, true)} />}
           {!showingImpact && <>
           {!!symbols?.length && <button className="graph-expand" aria-expanded={showSymbols}

@@ -4,7 +4,7 @@ export const edgeId = link => JSON.stringify([link.source, link.target, link.kin
 
 // Curve reciprocal links apart. Parallel links of different kinds have
 // separate hit areas and can also be reached from the inspector.
-export function GraphEdges({ links, points, focus, selected, onInspect }) {
+export function GraphEdges({ route, links, points, focus, selected, onInspect }) {
   const totals = new Map()
   const seen = new Map()
   const pair = (a, b) => a + '\0' + b
@@ -26,7 +26,7 @@ export function GraphEdges({ links, points, focus, selected, onInspect }) {
     const d = `M${a.x} ${a.y} Q${x} ${y} ${b.x + (x - b.x) * trim} ${b.y + (y - b.y) * trim}`
     const active = focus === source || focus === target
     const label = `${source} → ${target} · ${kind}`
-    return <g key={edgeId(link)} className="graph-edge" role="button" tabIndex={0}
+    return <g key={edgeId(link)} className="graph-edge" data-traced={route.get(source) === target || undefined} role="button" tabIndex={0}
       aria-label={label} aria-pressed={selected === link} fill="none"
       onPointerDown={e => e.stopPropagation()} onClick={() => onInspect(link)}
       onKeyDown={e => {

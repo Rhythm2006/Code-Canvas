@@ -1,10 +1,7 @@
-import { useState } from 'react'
-
-export default function GraphImpact({ analysis, depth, onDepth, onSelect, graph }) {
-  const [trace, setTrace] = useState(null)
+export default function GraphImpact({ path, onTrace, analysis, depth, onDepth, onSelect, graph }) {
+  const trace = path[0]
   const visible = analysis.consumers.filter(c => c.hops <= depth)
   const direct = visible.filter(c => c.hops === 1).length
-  const path = trace && analysis.distance.get(trace) <= depth ? analysis.pathToStart(trace) : []
   const partial = graph.limited || graph.errors || graph.skipped || graph.unresolved || graph.computed
   return (
     <section className="impact">
@@ -29,7 +26,7 @@ export default function GraphImpact({ analysis, depth, onDepth, onSelect, graph 
       </div>}
       <div className="impact-list">
         {visible.map(({ id, hops }) =>
-          <button key={id} onClick={() => setTrace(id === trace ? null : id)} aria-pressed={trace === id}>
+          <button key={id} onClick={() => onTrace(id === trace ? null : id)} aria-pressed={trace === id}>
             <span>{id}</span>
             <small>{analysis.cycle.has(id) ? 'Cycle · ' : ''}{hops === 1 ? 'Direct' : hops + ' hops'}</small>
           </button>)}
