@@ -1,12 +1,11 @@
 import { readFile, readdir, lstat } from 'node:fs/promises'
 import { posix, join } from 'node:path'
-import { parse } from '@babel/parser'
+import { analyzeScript, isScript } from './script-analysis.mjs'
 import { forceSimulation, forceLink, forceManyBody, forceCollide, forceX, forceY } from 'd3-force'
 
 import { IGNORED } from './ignored.mjs'
 
 const skip = new Set([...IGNORED, 'build', 'release', 'target', 'coverage', '.next', '__pycache__', '.venv', 'venv', 'vendor'])
-const script = /\.[cm]?[jt]sx?$/i
 const textFile = /\.(?:py|md|mdx|markdown|css|scss|html?|json|ya?ml|c|cc|cpp|cxx|hpp|h|java|go|rs|rb|php|sh|txt|sql|xml|toml|vue|svelte)$/i
 const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts', '.json']
 const maxFiles = 1000
@@ -31,7 +30,7 @@ async function scan(root) {
       if (e.isDirectory()) {
         if (dirs.length < 3000) dirs.push(id)
         else limited = true
-      } else if (e.isFile() && (script.test(id) || textFile.test(id)) &&
+      } else if (e.isFile() && (isScript(id) || textFile.test(id)) &&
           !/(^|\/)(package-lock\.json|pnpm-lock\.yaml|.*\.min\.js)$/.test(id)) {
         if (paths.length === maxFiles) return { paths, skipped, limited: true }
         paths.push(id)
@@ -41,47 +40,16 @@ async function scan(root) {
   return { paths, skipped, limited }
 }
 
-// Only inspect literal references. Never execute or import project code.
-function scripts(id, text, add) {
-  const plugins = []
-  if (/\.[cm]?tsx?$/i.test(id)) plugins.push('typescript')
-  if (!/\.[cm]?ts$/i.test(id)) plugins.push('jsx')
-  const ast = parse(text, {
-    sourceType: 'unambiguous', plugins, errorRecovery: true,
-    createImportExpressions: true, attachComment: false,
-  })
-  const visit = node => {
-    if (!node || typeof node !== 'object') return
-    if (node.type === 'ImportDeclaration' || node.type === 'ImportExpression') {
-      add(node.source, 'import')
-    } else if (node.type === 'ExportAllDeclaration' || node.type === 'ExportNamedDeclaration') {
-      add(node.source, 're-export')
-    } else if (node.type === 'CallExpression' && node.callee.name === 'require') {
-      add(node.arguments[0], 'require')
-    } else if (node.type === 'TSExternalModuleReference') {
-      add(node.expression, 'require')
-    }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(visit)
-      else if (child?.type) visit(child)
-    }
-  }
-  visit(ast.program)
-  return ast.errors.length
+function resolveScript(id, specifier, find) {
+  const base = posix.join(posix.dirname(id), specifier.split(/[?#]/)[0])
+  const stem = base.replace(/\.([mc]?)js(x?)$/, '.$1ts$2')
+  return find(base) || (base !== stem && (find(stem) || find(stem + 'x'))) ||
+    find(base, extensions) || find(posix.join(base, 'index'), extensions)
 }
 
 function references(id, text, find, uniqueName, link) {
   const dir = posix.dirname(id)
   const local = name => posix.join(dir, name)
-  if (script.test(id)) {
-    return scripts(id, text, (node, kind) => {
-      if (node?.type !== 'StringLiteral' || !/^\.{1,2}(\/|$)/.test(node.value)) return
-      const base = local(node.value.split(/[?#]/)[0])
-      const stem = base.replace(/\.([mc]?)js(x?)$/, '.$1ts$2')
-      link(find(base) || (base !== stem && (find(stem) || find(stem + 'x'))) ||
-        find(base, extensions) || find(posix.join(base, 'index'), extensions), kind)
-    })
-  }
   if (/\.py$/i.test(id)) {
     const module = name => {
       const dots = name.match(/^\.+/)?.[0].length || 0
@@ -152,10 +120,14 @@ export async function buildGraph(root, state) {
     }
   }
   const edges = new Map()
+  const revisions = {}
+  let unresolved = 0
+  let computed = 0
+  let occurrenceCount = 0
   let bytes = 0
   let errors = 0
   for (const source of paths) {
-    if (!script.test(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
+    if (!isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
     const file = join(root, source)
     try {
       const info = await lstat(file)
@@ -166,13 +138,31 @@ export async function buildGraph(root, state) {
       bytes += info.size
       const text = await readFile(file, 'utf8')
       if (text.includes('\0')) { result.skipped++; continue }
-      const invalid = references(source, text, find, uniqueName, (target, kind) => {
+      const link = (target, kind, location) => {
         if (!target || source === target) return
         const key = source + '\0' + target + '\0' + kind
-        if (edges.size < 6000) edges.set(key, { source, target, kind })
-        else result.limited = true
-      })
-      if (invalid) errors++
+        if (!edges.has(key)) {
+          if (edges.size >= 6000) { result.limited = true; return }
+          edges.set(key, { source, target, kind, origin: location ? 'parsed' : 'pattern', occurrences: [] })
+        }
+        if (location) {
+          if (++occurrenceCount > 24000) result.limited = true
+          else edges.get(key).occurrences.push(location)
+        }
+      }
+      if (isScript(source)) {
+        const analysis = analyzeScript(source, text)
+        if (analysis.invalid) errors++
+        revisions[source] = analysis.revision
+        computed += analysis.computed
+        for (const ref of analysis.refs) {
+          const target = resolveScript(source, ref.specifier, find)
+          if (!target) unresolved++
+          else link(target, ref.kind, ref.range)
+        }
+      } else {
+        references(source, text, find, uniqueName, link)
+      }
     } catch (err) {
       if (err instanceof SyntaxError || err instanceof RangeError) errors++
       else if (err.code) result.skipped++
@@ -180,8 +170,8 @@ export async function buildGraph(root, state) {
     }
   }
   const manual = state.links.filter(l => ids.has(key(l.source)) && ids.has(key(l.target)))
-    .map(l => ({ source: find(l.source), target: find(l.target), kind: 'manual' }))
+    .map(l => ({ source: find(l.source), target: find(l.target), kind: 'manual', origin: 'manual' }))
   const links = [...edges.values(), ...manual]
   const nodes = layout(paths, links, state.positions)
-  return { nodes, links, errors, skipped: result.skipped, limited: result.limited }
+  return { nodes, links, revisions, computed, unresolved, errors, skipped: result.skipped, limited: result.limited }
 }

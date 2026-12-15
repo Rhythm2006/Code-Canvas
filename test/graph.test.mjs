@@ -102,3 +102,31 @@ test('malformed sidecar is never overwritten', async t => {
   await assert.rejects(editGraph(root, { type: 'layout' }))
   assert.equal(await readFile(join(root, '.sketch/graph.json'), 'utf8'), 'broken')
 })
+
+test('one edge preserves each JS/TS occurrence with Monaco ranges and a source revision', async t => {
+  const source = [
+    "const icon = '🐾'; import { sum as plus } from './math'",
+    "import {\n  total\n} from './math'",
+    "export { total as price } from './math'",
+    "const lib = require('./math')",
+    "import('./math')",
+    "import('./missing')",
+    "import(variable)",
+    "// import './math'",
+  ].join('\r\n')
+  const root = await project(t, { 'view.tsx': source, 'math.ts': 'export const sum = 1' })
+  const g = await scan(root)
+  assert.equal(g.links.length, 3)
+  const imports = g.links.find(l => l.kind === 'import')
+  assert.equal(imports.origin, 'parsed')
+  assert.deepEqual(imports.occurrences.map(r => r.startLineNumber), [1, 2, 7])
+  assert.equal(imports.occurrences[0].startColumn, source.indexOf('import') + 1)
+  assert.equal(imports.occurrences[1].endLineNumber, 4)
+  assert.equal(imports.occurrences[1].endColumn, "} from './math'".length + 1)
+  assert.equal(g.links.find(l => l.kind === 'require').occurrences[0].startColumn, 13)
+  assert.equal(g.links.find(l => l.kind === 're-export').occurrences[0].startLineNumber, 5)
+  assert.equal(g.unresolved, 1)
+  assert.equal(g.computed, 1)
+  await writeFile(join(root, 'view.tsx'), '\n' + source)
+  assert.notEqual((await scan(root)).revisions['view.tsx'], g.revisions['view.tsx'])
+})
