@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { edgeId, GraphEdges, LinkEvidence } from './GraphEdges'
 import './ProjectGraph.css'
 
 const empty = { nodes: [], links: [] }
@@ -23,14 +24,18 @@ function fit(nodes, { width, height }) {
   return { k, x: (width - (left + right) * k) / 2, y: (height - (top + bottom) * k) / 2 }
 }
 
-function Relations({ title, links, field, onSelect, onRemove }) {
+function Relations({ title, links, field, onSelect, onInspect, onRemove }) {
   if (!links.length) return null
   return <section>
     <h4>{title} · {links.length}</h4>
     {links.map(link => (
       <div className="graph-relation" key={link[field] + link.kind}>
         <button title={link[field]} onClick={() => onSelect(link[field])}>
-          <span>{basename(link[field])}</span><small>{link.kind}</small>
+          <span>{basename(link[field])}</span>
+        </button>
+        <button className="graph-explain" title={`Inspect ${link.kind} from ${link.source} to ${link.target}`}
+          onClick={() => onInspect(link)}>
+          <small>{link.kind}{link.occurrences?.length ? ' · ' + link.occurrences.length : ''}</small>
         </button>
         {link.kind === 'manual' &&
           <button title="Remove manual link" onClick={() => onRemove(link)}>×</button>}
@@ -39,20 +44,26 @@ function Relations({ title, links, field, onSelect, onRemove }) {
   </section>
 }
 
-export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
+export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef, onJump }) {
+  const saved = viewRef.current.root === root ? viewRef.current : {}
+  const [inspection, setInspection] = useState(saved.inspection ?? null)
+  const inspector = useRef(null)
   const [graph, setGraph] = useState(empty)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
-  const [selection, setSelection] = useState(null)
-  const [local, setLocal] = useState(false)
-  const [isolated, setIsolated] = useState(true)
+  const [query, setQuery] = useState(saved.query ?? '')
+  const [selection, setSelection] = useState(saved.selection ?? null)
+  const [local, setLocal] = useState(saved.local ?? false)
+  const [isolated, setIsolated] = useState(saved.isolated ?? true)
   const [target, setTarget] = useState('')
   const [size, setSize] = useState({ width: 800, height: 600 })
-  const [camera, setCamera] = useState(null)
+  const [camera, setCamera] = useState(saved.camera ?? null)
   const [hover, setHover] = useState(null)
   const svg = useRef(null)
   const drag = useRef(null)
+  useLayoutEffect(() => {
+    viewRef.current = { root, selection, local, isolated, camera, inspection, query }
+  }, [root, selection, local, isolated, camera, inspection, query])
 
   useEffect(() => {
     let current = true
@@ -62,7 +73,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
     window.api.scanGraph(root).then(data => {
       if (!current) return
       setGraph(data)
-      setCamera(null)
+      setInspection(key => key && data.links.some(l => edgeId(l) === key) ? key : null)
       setTarget('')
       setSelection(id => data.nodes.some(n => n.id === id) ? id : null)
     }).catch(err => current && setError(err.message))
@@ -79,7 +90,6 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       setSize(entry.contentRect)
-      setCamera(null)
     })
     observer.observe(svg.current)
     return () => observer.disconnect()
@@ -111,18 +121,28 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
     r: (5 + Math.min(8, Math.sqrt(degree.get(n.id) || 0) * 1.8)) * Math.min(1.3, Math.sqrt(view.k)),
   }]))
 
-  function select(id) {
+  const inspected = inspection && graph.links.find(l => edgeId(l) === inspection)
+
+  function inspect(link) {
+    select(link.source)
+    setInspection(edgeId(link))
+    inspector.current?.scrollTo(0, 0)
+  }
+
+  function select(id, reveal = false) {
+    setInspection(null)
     setSelection(id)
     setHover(null)
     setQuery('')
     setTarget('')
-    setCamera(null)
+    if (reveal || local) setCamera(null)
     if (!id) setLocal(false)
   }
 
   async function edit(change) {
     try {
       await window.api.editGraph(root, change)
+      if (change.type === 'layout') setCamera(null)
       if (change.type !== 'move') onRefresh()
       setError('')
     } catch (err) {
@@ -184,10 +204,10 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
         <div className="graph-search">
           <input type="search" placeholder="Find a file…" aria-label="Find a file" value={query}
             onChange={e => setQuery(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && matches.length) select(matches[0].id) }} />
+            onKeyDown={e => { if (e.key === 'Enter' && matches.length) select(matches[0].id, true) }} />
           {query.trim() && <div className="graph-results">
             {!matches.length && <p>No matching files</p>}
-            {matches.map(n => <button key={n.id} onClick={() => select(n.id)}>{n.id}</button>)}
+            {matches.map(n => <button key={n.id} onClick={() => select(n.id, true)}>{n.id}</button>)}
           </div>}
         </div>
         <button onClick={onRefresh} disabled={loading} title="Scan saved files again">↻ Refresh</button>
@@ -206,19 +226,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
                 <path d="M0 0L8 4L0 8Z" fill="context-stroke" />
               </marker>
             </defs>
-            {links.map(({ source, target, kind }) => {
-              const a = points.get(source), b = points.get(target)
-              const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
-              const trim = (b.r + 4) / length
-              const active = focus === source || focus === target
-              const manual = kind === 'manual'
-              return <line key={source + ':' + target + ':' + kind}
-                x1={a.x} y1={a.y} x2={b.x + (a.x - b.x) * trim} y2={b.y + (a.y - b.y) * trim}
-                stroke={manual ? '#eabe75' : active ? '#a4cafd' : '#637385'}
-                strokeDasharray={manual ? '5 4' : undefined}
-                strokeWidth={active || manual ? 1.7 : 1.15}
-                opacity={focus && !active ? 0.15 : 0.86} markerEnd="url(#edge-arrow)" />
-            })}
+            <GraphEdges links={links} points={points} focus={focus} selected={inspected} onInspect={inspect} />
             {nodes.map(({ id }) => {
               const { x, y, r } = points.get(id)
               const active = id === focus || id === selection
@@ -252,7 +260,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
             <button disabled={loading || !nodes.length} title="Clear saved positions and arrange files automatically" onClick={() => edit({ type: 'layout' })}>Auto layout</button>
           </div>
         </div>
-        {selection && <aside className="graph-inspector">
+        {selection && <aside ref={inspector} className="graph-inspector">
           <div className="graph-inspector-title">
             <strong>{basename(selection)}</strong>
             <button onClick={() => select(null)} title="Clear selection">×</button>
@@ -262,6 +270,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
             <button className="graph-primary" onClick={() => onOpen(selection)}>Open file</button>
             <button aria-pressed={local} onClick={() => { setLocal(!local); setCamera(null) }}>{local ? 'All files' : 'Focus'}</button>
           </div>
+          {inspected && <LinkEvidence key={inspection + graph.revisions[inspected.source]}
+            root={root} link={inspected} revision={graph.revisions[inspected.source]}
+            onJump={onJump} onSelect={id => select(id, true)} onClose={() => setInspection(null)} />}
           <h4>Add connection</h4>
           <div className="graph-actions">
             <select aria-label="Link to file" value={target} onChange={e => setTarget(e.target.value)}>
@@ -271,8 +282,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
             </select>
             <button disabled={!target} onClick={() => edit({ type: 'link', source: selection, target })}>Link</button>
           </div>
-          <Relations title="Outgoing" links={outgoing} field="target" onSelect={select} onRemove={l => edit({ ...l, type: 'unlink' })} />
-          <Relations title="Backlinks" links={incoming} field="source" onSelect={select} onRemove={l => edit({ ...l, type: 'unlink' })} />
+          <Relations title="Outgoing" links={outgoing} field="target" onSelect={id => select(id, true)} onInspect={inspect} onRemove={l => edit({ ...l, type: 'unlink' })} />
+          <Relations title="Backlinks" links={incoming} field="source" onSelect={id => select(id, true)} onInspect={inspect} onRemove={l => edit({ ...l, type: 'unlink' })} />
           {!incoming.length && !outgoing.length && <p>No links yet.</p>}
         </aside>}
       </div>
@@ -280,7 +291,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen }) {
         {Object.entries(colors).map(([label, color]) =>
           <span key={label}><i style={{ background: color }} />{label}</span>)}
         <span className="graph-manual">Manual</span>
-        <span className="graph-tip">Select a file to explore links · Drag to arrange</span>
+        <span className="graph-tip">Select an arrow to inspect its source</span>
         <label><input type="checkbox" checked={isolated} disabled={!!focused}
           onChange={e => { setIsolated(e.target.checked); setCamera(null) }} /> Isolated files</label>
       </div>

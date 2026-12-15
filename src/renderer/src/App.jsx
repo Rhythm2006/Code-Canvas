@@ -38,6 +38,8 @@ export default function App() {
   const [recents, setRecents] = useState([])
   const [canvasReady, setCanvasReady] = useState(false)
 
+  const graphView = useRef({})
+  const [jump, setJump] = useState(null)
   const canvasRef = useRef(null) // Excalidraw imperative API
   const canvasWrapRef = useRef(null)
   const monacoRef = useRef(null)
@@ -153,6 +155,8 @@ export default function App() {
     prevPathRef.current = null
     activePathRef.current = null
     rootRef.current = res.root
+    graphView.current = {}
+    setJump(null)
     setRoot(res.root)
     setProjectName(res.name)
     // Remember this project (most-recent first, no duplicates).
@@ -320,6 +324,20 @@ export default function App() {
     } catch (err) {
       alert('Could not open file: ' + err.message)
     }
+  }
+
+  const openGraphSource = async (id, range, revision) => {
+    const path = root.replace(/\/$/, '') + '/' + id
+    const existing = files.find(f => f.path === path)
+    if (existing?.dirty) throw new Error('Unsaved changes. Save the source file and refresh to jump to this line.')
+    const text = await window.api.graphSource(root, id, revision)
+    if (root !== rootRef.current || switching.current) return
+    if (text === null) throw new Error('Source changed on disk. Refresh the graph and try again.')
+    if (existing && existing.content !== text) {
+      throw new Error('The open tab is out of date. Close it and reopen the file before jumping.')
+    }
+    setJump({ path, range })
+    addTab(path, nameOf(path), text)
   }
 
   const updateActive = (value) => {
@@ -954,6 +972,8 @@ export default function App() {
               <ProjectGraph
                 key={root}
                 root={root}
+                viewRef={graphView}
+                onJump={openGraphSource}
                 version={treeVersion + saveVersion}
                 onRefresh={bumpTree}
                 onOpen={id => openFile({
@@ -978,6 +998,8 @@ export default function App() {
               ) : activeFile ? (
                 <MonacoPane
                   path={activeFile.path}
+                  jump={jump}
+                  onJumpComplete={() => setJump(null)}
                   value={activeFile.content}
                   onChange={updateActive}
                   onSave={saveActive}

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Menu, ipcMain, dialog, shell } from 'electron'
 import { join, dirname, extname, isAbsolute, relative, resolve, basename } from 'node:path'
-import { readFile, writeFile, readdir, mkdir, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readFile, writeFile, readdir, mkdir, stat, realpath } from 'node:fs/promises'
 import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -326,6 +327,21 @@ ipcMain.handle('graph:scan', async (_event, root) => {
       reject(new Error('Graph scan interrupted.'))
     })
   })
+})
+
+// Load excerpts on demand. Reject stale coordinates before preview and again
+// before opening the source. The renderer also checks for unsaved buffers.
+ipcMain.handle('graph:source', async (_event, root, id, revision) => {
+  if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
+  const dir = projectRoot
+  const file = safePath(id)
+  const rel = relative(await realpath(dir), await realpath(file))
+  if (rel.startsWith('..') || isAbsolute(rel)) throw new Error('Invalid source path.')
+  const info = await stat(file)
+  if (!info.isFile() || info.size > 512 * 1024) return null
+  const text = await readFile(file, 'utf8')
+  if (projectRoot !== dir || createHash('sha256').update(text).digest('hex') !== revision) return null
+  return text
 })
 
 ipcMain.handle('graph:edit', async (_event, root, edit) => {

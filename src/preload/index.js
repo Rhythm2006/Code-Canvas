@@ -7,6 +7,7 @@ const api = {
   setProjectRoot: (dir) => ipcRenderer.invoke('project:setRoot', dir),
   getProjectRoot: () => ipcRenderer.invoke('project:root'),
 
+  graphSource: (root, id, revision) => ipcRenderer.invoke('graph:source', root, id, revision),
   scanGraph: (root) => ipcRenderer.invoke('graph:scan', root),
   editGraph: (root, edit) => ipcRenderer.invoke('graph:edit', root, edit),
 

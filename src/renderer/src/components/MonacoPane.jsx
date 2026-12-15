@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Editor from '@monaco-editor/react'
 import { SKETCH_THEME } from '../lib/monaco'
 
@@ -63,7 +63,19 @@ export function tabSizeFor(path) {
   return TAB_SIZE[ext] ?? 4
 }
 
-export default function MonacoPane({ path, value, onChange, onSave, onReady }) {
+export default function MonacoPane({ path, value, onChange, onSave, onReady, jump, onJumpComplete }) {
+  const [instance, setInstance] = useState(null)
+  useEffect(() => {
+    if (!instance || jump?.path !== path) return
+    const frame = requestAnimationFrame(() => {
+      instance.setSelection(jump.range)
+      instance.revealRangeInCenter(jump.range)
+      instance.focus()
+      onJumpComplete()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [instance, path, jump])
+
   const save = useRef(onSave)
   save.current = onSave
   return (
@@ -76,6 +88,7 @@ export default function MonacoPane({ path, value, onChange, onSave, onReady }) {
       onChange={(v) => onChange(v ?? '')}
       onMount={(editor, monaco) => {
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save.current?.())
+        setInstance(editor)
         onReady?.(editor)
       }}
       options={{
