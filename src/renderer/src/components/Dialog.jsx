@@ -21,7 +21,9 @@ export default function Dialog({ state }) {
 
   return (
     <div className="modal-backdrop" onMouseDown={() => state.onCancel?.()}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal" role="dialog" aria-label={state.title}
+        onKeyDown={e => { if (!isInput && e.key === 'Escape') state.onCancel?.() }}
+        onMouseDown={(e) => e.stopPropagation()}>
         <h3 className="modal-title">{state.title}</h3>
         {state.message && <p className="modal-message">{state.message}</p>}
         {isInput && (
@@ -39,9 +41,12 @@ export default function Dialog({ state }) {
           />
         )}
         <div className="modal-actions">
-          <button className="btn-ghost" onClick={() => state.onCancel?.()}>
+          <button className="btn-ghost" autoFocus={!isInput} onClick={() => state.onCancel?.()}>
             Cancel
           </button>
+          {state.onDiscard && (
+            <button className="btn-danger" onClick={state.onDiscard}>Discard</button>
+          )}
           <button
             className={state.danger ? 'btn-danger' : 'btn-primary'}
             onClick={submit}

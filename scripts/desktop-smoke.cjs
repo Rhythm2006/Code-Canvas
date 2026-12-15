@@ -1,7 +1,7 @@
 // Exercise the built app with a disposable project and Electron profile.
 // Pass the packaged executable path to verify the actual distributed files.
 const assert = require('node:assert/strict')
-const { mkdtemp, mkdir, writeFile, readFile, rm } = require('node:fs/promises')
+const { mkdtemp, mkdir, writeFile, readFile, rename, rm } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
 const { _electron } = require('playwright-core')
@@ -18,7 +18,7 @@ async function testDesktop() {
     await writeFile(join(root, 'helper.js'), 'module.exports = {}')
     await writeFile(join(root, 'Guide.md'), '[[Notes]] [entry](index.cjs)')
     await writeFile(join(root, 'Notes.md'), '# Notes')
-    await writeFile(join(profile, 'settings.json'), JSON.stringify({ lastRoot: root, mode: 'graph' }))
+    await writeFile(join(profile, 'settings.json'), JSON.stringify({ recentProjects: [root] }))
     app = await _electron.launch({
       executablePath: executable ? resolve(executable) : require('electron'),
       args: [
@@ -28,12 +28,15 @@ async function testDesktop() {
       ],
     })
     const page = await app.firstWindow()
+    page.setDefaultTimeout(15000)
     const button = name => page.getByRole('button', { name, exact: true })
     const select = async id => {
       await page.getByRole('searchbox').fill(id)
       await page.getByRole('searchbox').press('Enter')
       await page.locator('.graph-inspector-title').getByText(id, { exact: true }).waitFor()
     }
+    await page.locator('.recent-open').click()
+    await button('Graph').click()
     await page.getByText('4 files · 3 links').waitFor()
     await select('index.cjs')
     await button('Focus').click()
@@ -58,6 +61,76 @@ async function testDesktop() {
     await page.getByTitle('Remove manual link').click()
     await page.getByText('5 files · 3 links').waitFor()
     console.log('Graph, backlinks, editor navigation and terminal execution passed.')
+
+    // Keep native dialogs out of automation, but exercise the real IPC, editor,
+    // filesystem and project switch controls on both platforms.
+    const other = join(profile, 'Other project')
+    await mkdir(other)
+    await writeFile(join(other, 'other.js'), '// original')
+    const pick = async dir => {
+      await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ filePaths: [folder] }) }, dir)
+      await button('Open Folder').click()
+    }
+    const project = () => page.evaluate(() => window.api.getProjectRoot())
+    const edit = async text => {
+      await page.locator('.monaco-editor .view-lines').first().click({ position: { x: 20, y: 9 } })
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.insertText(text)
+      await page.waitForSelector('.tab-dot.on')
+    }
+    const modal = page.getByRole('dialog')
+    await button('Code').click()
+    await edit('// keep this edit')
+    await pick(other)
+    await modal.getByText('Cancel').click()
+    assert.equal(await project(), root.replaceAll('\\', '/'))
+    await page.waitForSelector('.tab-dot.on')
+
+    // A directory at the file path reliably simulates a failed save.
+    const entry = join(root, 'index.cjs')
+    await rename(entry, entry + '.bak')
+    await mkdir(entry)
+    await pick(other)
+    await modal.getByText('Save all').click()
+    await modal.getByText('Could not switch projects').waitFor()
+    await modal.getByText('OK', { exact: true }).click()
+    assert.equal(await project(), root.replaceAll('\\', '/'))
+    await page.waitForSelector('.tab-dot.on')
+    await rm(entry, { recursive: true })
+    await rename(entry + '.bak', entry)
+
+    await pick(other)
+    await modal.getByText('Save all').click()
+    await page.locator('.file-tree').getByText('other.js', { exact: true }).click()
+    assert.equal(await readFile(entry, 'utf8'), '// keep this edit')
+    await edit('// discard this edit')
+    await pick(root)
+    await modal.getByText('Discard').click()
+    await page.locator('.file-tree').getByText('index.cjs', { exact: true }).waitFor()
+    assert.equal(await readFile(join(other, 'other.js'), 'utf8'), '// original')
+    // Switch immediately after a stroke, before the autosave debounce.
+    await page.locator('.file-tree').getByText('index.cjs', { exact: true }).click()
+    await page.waitForSelector('.monaco-editor')
+    await button('Draw').click()
+    await page.waitForTimeout(500) // allow the initial programmatic scene load to settle
+    const area = await page.locator('.workspace').boundingBox()
+    await page.keyboard.press('r')
+    await page.mouse.move(area.x + area.width * .45, area.y + area.height * .48)
+    await page.mouse.down()
+    await page.mouse.move(area.x + area.width * .62, area.y + area.height * .58, { steps: 5 })
+    await page.mouse.up()
+    await page.waitForSelector('.tree-pencil')
+    await pick(other)
+    await page.locator('.file-tree').getByText('other.js', { exact: true }).waitFor()
+    const sketches = JSON.parse(await readFile(join(root, '.sketch/drawings.json'), 'utf8'))
+    assert.ok(sketches[entry.replaceAll('\\', '/')].elements.length)
+    const otherSketches = await readFile(join(other, '.sketch/drawings.json'), 'utf8').catch(err => {
+      if (err.code === 'ENOENT') return '{}'
+      throw err
+    })
+    assert.deepEqual(JSON.parse(otherSketches), {})
+    console.log('Recent project activation and sketch flush passed.')
+    console.log('Switching projects with cancel, failed save, retry and discard passed.')
   } finally {
     await app?.close()
     await rm(profile, { recursive: true, force: true, maxRetries: 3 })

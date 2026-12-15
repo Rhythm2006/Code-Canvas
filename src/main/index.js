@@ -280,13 +280,13 @@ function defaultCwd() {
 ipcMain.handle('project:open', async () => {
   const res = await dialog.showOpenDialog({ properties: ['openDirectory'] })
   if (res.canceled || !res.filePaths[0]) return null
-  projectRoot = res.filePaths[0]
-  return { root: uiPath(projectRoot), name: basename(projectRoot) || uiPath(projectRoot) }
+  // Keep the current filesystem scope until the renderer finishes saving.
+  return uiPath(res.filePaths[0])
 })
 
 ipcMain.handle('project:root', () => projectRoot && uiPath(projectRoot))
 
-// Restore the last project without showing the picker (Phase C).
+// Activate a folder only after validation succeeds.
 ipcMain.handle('project:setRoot', async (_e, dir) => {
   try {
     const info = await stat(dir)

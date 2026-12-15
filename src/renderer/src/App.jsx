@@ -48,6 +48,10 @@ export default function App() {
   const rootRef = useRef(null)
   const activePathRef = useRef(null)
   const saveTimerRef = useRef(null)
+  const pendingDrawing = useRef(false)
+  const drawingWrite = useRef(Promise.resolve())
+  const switching = useRef(false)
+  const [busy, setBusy] = useState(false)
   const termApiRef = useRef(null)
   // Latest menu/keyboard handlers, reached from the once-registered listeners.
   const actionsRef = useRef({})
@@ -97,14 +101,33 @@ export default function App() {
     )
   }
 
+  // Serialize snapshots so an older write can never finish after a newer one.
+  // Keep failed snapshots dirty so a later project switch can retry them.
+  const flushDrawings = async () => {
+    clearTimeout(saveTimerRef.current)
+    if (!pendingDrawing.current) return drawingWrite.current
+    captureScene(activePathRef.current)
+    const path = rootRef.current + SIDECAR
+    const snapshot = JSON.stringify(drawingsRef.current)
+    pendingDrawing.current = false
+    const write = drawingWrite.current.catch(() => {}).then(() => window.api.writeFile(path, snapshot))
+    drawingWrite.current = write
+    try {
+      await write
+    } catch (err) {
+      if (drawingWrite.current === write) pendingDrawing.current = true
+      throw err
+    }
+  }
+
   const scheduleSaveDrawings = () => {
     if (!rootRef.current) return
+    pendingDrawing.current = true
     clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
-      captureScene(activePathRef.current)
-      window.api
-        .writeFile(rootRef.current + SIDECAR, JSON.stringify(drawingsRef.current))
-        .catch(() => {})
+      flushDrawings().catch(err => {
+        if (!switching.current) showError('Could not save drawings', err)
+      })
     }, 800)
   }
 
@@ -115,7 +138,7 @@ export default function App() {
     // a file. Those aren't user edits, and they arrive *after* the call returns —
     // so a time window, rather than a flag flipped around the call, is what
     // reliably ignores them.
-    if (performance.now() < suppressCanvasUntilRef.current) return
+    if (switching.current || performance.now() < suppressCanvasUntilRef.current) return
     const path = activePathRef.current
     if (!path) return
     latestSceneRef.current = { path, elements, appState, files }
@@ -127,6 +150,9 @@ export default function App() {
   const applyProject = async (res) => {
     clearTimeout(saveTimerRef.current)
     latestSceneRef.current = null
+    prevPathRef.current = null
+    activePathRef.current = null
+    rootRef.current = res.root
     setRoot(res.root)
     setProjectName(res.name)
     // Remember this project (most-recent first, no duplicates).
@@ -151,28 +177,56 @@ export default function App() {
     window.api.detectToolchains().then(setToolchains).catch(() => {})
   }
 
-  const openFolder = async () => {
-    const res = await window.api.openFolder()
-    if (!res) return
-    setFiles([])
-    setActivePath(null)
-    await applyProject(res)
-    bumpTree()
+  const askToSave = (count) => new Promise(resolve => {
+    const finish = choice => {
+      setDialog(null)
+      resolve(choice)
+    }
+    setDialog({
+      kind: 'confirm',
+      title: 'Switch projects?',
+      message: `Save changes to ${count} file${count === 1 ? '' : 's'} before switching? Drawings save automatically.`,
+      confirmLabel: 'Save all',
+      onConfirm: () => finish('save'),
+      onDiscard: () => finish('discard'),
+      onCancel: () => finish('cancel'),
+    })
+  })
+
+  const switchProject = async (recent) => {
+    if (switching.current || !sessionReady || dialog) return
+    switching.current = true
+    setBusy(true)
+    try {
+      const dir = recent || await window.api.openFolder()
+      if (!dir || dir === root) return
+      const dirty = files.filter(f => f.dirty)
+      if (dirty.length) {
+        const choice = await askToSave(dirty.length)
+        if (choice === 'cancel') return
+        if (choice === 'save') await persistFiles(dirty)
+      }
+      await flushDrawings()
+      const res = await window.api.setProjectRoot(dir)
+      if (!res) {
+        if (recent) setRecents(prev => prev.filter(p => p !== dir))
+        showError('Project unavailable', `“${dir}” can no longer be opened.`)
+        return
+      }
+      setFiles([])
+      setActivePath(null)
+      await applyProject(res)
+      bumpTree()
+    } catch (err) {
+      showError('Could not switch projects', err)
+    } finally {
+      switching.current = false
+      setBusy(false)
+    }
   }
 
-  // Reopen a project from the welcome screen's Recent list.
-  const openRecent = async (dir) => {
-    const res = await window.api.setProjectRoot(dir)
-    if (!res) {
-      setRecents((prev) => prev.filter((p) => p !== dir))
-      showError('Project unavailable', `“${dir}” can no longer be opened.`)
-      return
-    }
-    setFiles([])
-    setActivePath(null)
-    await applyProject(res)
-    bumpTree()
-  }
+  const openFolder = () => switchProject()
+  const openRecent = dir => switchProject(dir)
 
   const forgetRecent = (dir) => setRecents((prev) => prev.filter((p) => p !== dir))
 
@@ -262,7 +316,7 @@ export default function App() {
     }
     try {
       const content = await window.api.readFile(entry.path)
-      addTab(entry.path, entry.name, content)
+      if (root === rootRef.current && !switching.current) addTab(entry.path, entry.name, content)
     } catch (err) {
       alert('Could not open file: ' + err.message)
     }
@@ -274,21 +328,19 @@ export default function App() {
     )
   }
 
-  const saveActive = async () => {
-    const f = files.find((x) => x.path === activePath)
-    if (!f) return
-    await window.api.writeFile(f.path, f.content)
-    setSaveVersion(v => v + 1)
-    setFiles((prev) => prev.map((x) => (x.path === activePath ? { ...x, dirty: false } : x)))
+  const persistFiles = async (batch) => {
+    for (const file of batch) {
+      await window.api.writeFile(file.path, file.content)
+      // An edit made while the write was pending must stay dirty.
+      setFiles(prev => prev.map(f => f === file ? { ...f, dirty: false } : f))
+      setSaveVersion(v => v + 1)
+    }
   }
 
-  const saveAll = async () => {
-    const dirty = files.filter((f) => f.dirty)
-    if (!dirty.length) return
-    await Promise.all(dirty.map((f) => window.api.writeFile(f.path, f.content)))
-    setSaveVersion(v => v + 1)
-    setFiles((prev) => prev.map((f) => ({ ...f, dirty: false })))
-  }
+  const saveActive = () => activeFile && persistFiles([activeFile])
+    .catch(err => showError('Could not save file', err))
+  const saveAll = () => persistFiles(files.filter(f => f.dirty))
+    .catch(err => showError('Could not save files', err))
 
   const doCloseTab = (path) => {
     const next = files.filter((f) => f.path !== path)
@@ -478,8 +530,8 @@ export default function App() {
     if (mode === 'graph') setMode('code')
     // Save first: Run must compile what's in the editor, not stale bytes on disk.
     try {
-      await window.api.writeFile(f.path, f.content)
-      setFiles((prev) => prev.map((x) => (x.path === activePath ? { ...x, dirty: false } : x)))
+      await persistFiles([f])
+      if (root !== rootRef.current || switching.current) return
     } catch (err) {
       showError('Could not save before run', err)
       return
@@ -514,7 +566,9 @@ export default function App() {
 
   // Native menu items arrive here as `menu:action` messages.
   useEffect(() => {
-    const off = window.api.onMenuAction((action) => actionsRef.current[action]?.())
+    const off = window.api.onMenuAction(action => {
+      if (!switching.current) actionsRef.current[action]?.()
+    })
     return off
   }, [])
 
@@ -739,7 +793,7 @@ export default function App() {
 
   return (
     <div className={`app ${isMac ? 'mac' : 'native-frame'} ${mode === 'graph' ? 'graph-open' : ''}`}>
-      <header className="toolbar">
+      <header className="toolbar" inert={busy}>
         <span className="brand">Code Canvas</span>
         <button onClick={openFolder}>Open Folder</button>
         {projectName && <span className="project-name">{projectName}</span>}
@@ -850,7 +904,7 @@ export default function App() {
         </div>
       </header>
 
-      <div className="body">
+      <div className="body" inert={busy}>
         <aside className="sidebar">
           <div className="sidebar-header">
             <span className="sidebar-title">Explorer</span>
