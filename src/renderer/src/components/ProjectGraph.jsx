@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { edgeId, GraphEdges, LinkEvidence } from './GraphEdges'
+import GraphSymbols from './GraphSymbols'
 import './ProjectGraph.css'
 
 const empty = { nodes: [], links: [] }
@@ -47,6 +48,7 @@ function Relations({ title, links, field, onSelect, onInspect, onRemove }) {
 export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef, onJump }) {
   const saved = viewRef.current.root === root ? viewRef.current : {}
   const [inspection, setInspection] = useState(saved.inspection ?? null)
+  const [expanded, setExpanded] = useState(saved.expanded ?? false)
   const inspector = useRef(null)
   const [graph, setGraph] = useState(empty)
   const [error, setError] = useState('')
@@ -62,8 +64,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const svg = useRef(null)
   const drag = useRef(null)
   useLayoutEffect(() => {
-    viewRef.current = { root, selection, local, isolated, camera, inspection, query }
-  }, [root, selection, local, isolated, camera, inspection, query])
+    viewRef.current = { root, selection, local, isolated, camera, inspection, expanded, query }
+  }, [root, selection, local, isolated, camera, inspection, expanded, query])
 
   useEffect(() => {
     let current = true
@@ -121,6 +123,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     r: (5 + Math.min(8, Math.sqrt(degree.get(n.id) || 0) * 1.8)) * Math.min(1.3, Math.sqrt(view.k)),
   }]))
 
+  const symbols = graph.symbols?.[selection]
+  const showSymbols = expanded && !!symbols?.length
   const inspected = inspection && graph.links.find(l => edgeId(l) === inspection)
 
   function inspect(link) {
@@ -130,6 +134,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   }
 
   function select(id, reveal = false) {
+    setExpanded(false)
     setInspection(null)
     setSelection(id)
     setHover(null)
@@ -196,7 +201,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
 
   return (
     <div className="project-graph" onKeyDown={e => {
-      if (e.key === 'Escape') query ? setQuery('') : select(null)
+      if (e.key === 'Escape') showSymbols ? setExpanded(false) : query ? setQuery('') : select(null)
     }}>
       <div className="graph-heading">
         <strong>Project graph</strong>
@@ -215,7 +220,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       {notice && <div className="graph-notice" role="status">{notice}</div>}
       <div className="graph-body">
         <div className="graph-stage">
-          <svg ref={svg} width="100%" height="100%" aria-label="Project files and connections"
+          <svg inert={showSymbols ? '' : undefined} ref={svg} width="100%" height="100%" aria-label="Project files and connections"
             onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={() => { drag.current = null }}
             onWheel={e => {
               const rect = svg.current.getBoundingClientRect()
@@ -253,12 +258,14 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             {loading ? 'Mapping files…' : graph.nodes.length ? 'No connected files. Show isolated files to add links.' :
               'No supported files found. Create a code file or Markdown note to get started.'}
           </div>}
-          <div className="graph-tools">
+          {!showSymbols && <div className="graph-tools">
             <button onClick={() => zoom(1.25)} title="Zoom in">+</button>
             <button onClick={() => zoom(0.8)} title="Zoom out">−</button>
             <button onClick={() => setCamera(null)}>Fit</button>
             <button disabled={loading || !nodes.length} title="Clear saved positions and arrange files automatically" onClick={() => edit({ type: 'layout' })}>Auto layout</button>
-          </div>
+          </div>}
+          {showSymbols && <GraphSymbols key={selection} file={selection} symbols={symbols}
+            revision={graph.revisions[selection]} onJump={onJump} onClose={() => setExpanded(false)} />}
         </div>
         {selection && <aside ref={inspector} className="graph-inspector">
           <div className="graph-inspector-title">
@@ -270,6 +277,10 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             <button className="graph-primary" onClick={() => onOpen(selection)}>Open file</button>
             <button aria-pressed={local} onClick={() => { setLocal(!local); setCamera(null) }}>{local ? 'All files' : 'Focus'}</button>
           </div>
+          {!!symbols?.length && <button className="graph-expand" aria-expanded={showSymbols}
+            onClick={() => setExpanded(!expanded)}>
+            {showSymbols ? '▾ Collapse' : '▸ Expand'} symbols · {symbols.length}
+          </button>}
           {inspected && <LinkEvidence key={inspection + graph.revisions[inspected.source]}
             root={root} link={inspected} revision={graph.revisions[inspected.source]}
             onJump={onJump} onSelect={id => select(id, true)} onClose={() => setInspection(null)} />}

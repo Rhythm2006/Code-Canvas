@@ -130,3 +130,28 @@ test('one edge preserves each JS/TS occurrence with Monaco ranges and a source r
   await writeFile(join(root, 'view.tsx'), '\n' + source)
   assert.notEqual((await scan(root)).revisions['view.tsx'], g.revisions['view.tsx'])
 })
+
+test('top-level symbols retain stable IDs across line shifts and exclude nested locals', async t => {
+  const source = [
+    'function total() { function nested() {} }',
+    'export default class Order {}',
+    'const sum = () => 1, privateValue = 3',
+    'export const price: number = 1',
+    'const label = "cost"; export { label as title }',
+    'export const { amount: money } = order',
+    'export { default as Other } from "./other"',
+  ].join('\n')
+  const root = await project(t, { 'a/item.ts': source, 'b/item.ts': source })
+  const graph = await scan(root)
+  const symbols = graph.symbols['a/item.ts']
+  assert.deepEqual(symbols.map(s => [s.kind, s.name, s.exported]), [
+    ['function', 'total', false], ['class', 'Order', true], ['function', 'sum', false],
+    ['value', 'price', true], ['value', 'label', true], ['value', 'money', true],
+  ])
+  assert.equal(symbols[3].range.endColumn - symbols[3].range.startColumn, 5)
+  assert.notEqual(symbols[0].id, graph.symbols['b/item.ts'][0].id)
+  await writeFile(join(root, 'a/item.ts'), '\n' + source)
+  const moved = (await scan(root)).symbols['a/item.ts'][0]
+  assert.equal(moved.id, symbols[0].id)
+  assert.equal(moved.range.startLineNumber, 2)
+})

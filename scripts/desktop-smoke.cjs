@@ -16,6 +16,7 @@ async function testDesktop() {
     await writeFile(join(root, 'index.cjs'), `// start
       require('./helper')
       require('./helper')
+      function subtotal() { return 3 }
       require('node:fs').writeFileSync('result.txt', 'OK')`)
     await writeFile(join(root, 'helper.js'), 'module.exports = {}')
     await writeFile(join(root, 'Guide.md'), '[[Notes]] [entry](index.cjs)')
@@ -64,6 +65,14 @@ async function testDesktop() {
     await occurrences.first().waitFor()
     assert.equal(await node.getAttribute('transform'), transform)
     await button('All files').waitFor()
+    await page.getByText('▸ Expand symbols · 1').click()
+    await page.locator('.symbol-grid').getByText('subtotal').click()
+    await highlight.waitFor()
+    const declaration = page.locator('.view-lines .view-line').nth(3)
+    assert.ok(Math.abs((await highlight.boundingBox()).y - (await declaration.boundingBox()).y) < 3)
+    await button('Graph').click()
+    await button('Back to graph').click()
+    assert.equal(await node.getAttribute('transform'), transform)
     await button('Open file').click()
     await page.waitForSelector('.monaco-editor')
     await button('Run').click()

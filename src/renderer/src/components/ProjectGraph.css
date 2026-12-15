@@ -179,3 +179,22 @@
   overflow-wrap: anywhere;
   font: 12px/1.5 var(--font-mono);
 }
+
+.graph-inspector .graph-expand { margin-top: 10px; width: 100%; text-align: left; }
+.symbol-map { position: absolute; inset: 0; overflow: auto; background: #1b1d22; }
+.symbol-bar {
+  display: flex; align-items: center; gap: 8px; padding: 14px 18px;
+  background: #1b1d22; position: sticky; top: 0; z-index: 1;
+}
+.symbol-bar input { flex: 1; min-width: 0; }
+.symbol-tree { padding: 8px 24px 36px; overflow-wrap: anywhere; }
+.symbol-tree > strong { display: inline-block; padding: 10px 16px; background: #293750; border-radius: 8px; }
+.symbol-tree section { margin-left: 16px; border-left: 1px solid #485773; padding: 20px 0 0 22px; }
+.symbol-tree h4 { margin: 0 0 10px; font-weight: 500; color: #b3bed3; }
+.symbol-tree h4::before { content: ''; display: inline-block; width: 16px; margin: 0 7px 4px -23px; border-top: 1px solid #485773; }
+.symbol-grid { display: grid; gap: 9px; grid-template-columns: repeat(auto-fit, minmax(min(160px,100%),1fr)); }
+.symbol-grid button { text-align: left; padding: 12px; background: #262930; }
+.symbol-grid code { color: #a9c9ff; font-size: 13px; }
+.symbol-grid .symbol-class code { color: #d6b9ff; }
+.symbol-grid .symbol-value code { color: #8adbc6; }
+.symbol-grid small { display: block; color: #b5bdcb; margin-top: 7px; font-size: 11px; }

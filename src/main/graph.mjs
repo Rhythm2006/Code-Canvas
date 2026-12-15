@@ -121,6 +121,8 @@ export async function buildGraph(root, state) {
   }
   const edges = new Map()
   const revisions = {}
+  const symbols = {}
+  let remainingSymbols = 24000
   let unresolved = 0
   let computed = 0
   let occurrenceCount = 0
@@ -154,6 +156,9 @@ export async function buildGraph(root, state) {
         const analysis = analyzeScript(source, text)
         if (analysis.invalid) errors++
         revisions[source] = analysis.revision
+        if (analysis.symbols.length > remainingSymbols) result.limited = true
+        symbols[source] = analysis.symbols.slice(0, remainingSymbols)
+        remainingSymbols -= symbols[source].length
         computed += analysis.computed
         for (const ref of analysis.refs) {
           const target = resolveScript(source, ref.specifier, find)
@@ -173,5 +178,5 @@ export async function buildGraph(root, state) {
     .map(l => ({ source: find(l.source), target: find(l.target), kind: 'manual', origin: 'manual' }))
   const links = [...edges.values(), ...manual]
   const nodes = layout(paths, links, state.positions)
-  return { nodes, links, revisions, computed, unresolved, errors, skipped: result.skipped, limited: result.limited }
+  return { nodes, links, revisions, symbols, computed, unresolved, errors, skipped: result.skipped, limited: result.limited }
 }

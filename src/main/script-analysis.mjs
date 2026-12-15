@@ -12,6 +12,57 @@ function range({ loc: { start, end } }) {
   }
 }
 
+// Names are stable across line insertions. Overloads get an ordinal within
+// their file. Re-exports remain edges, never fabricated local declarations.
+function declarations(id, body) {
+  const symbols = []
+  const counts = new Map()
+  const exported = new Set()
+  for (const item of body) {
+    if (item.type !== 'ExportNamedDeclaration' || item.source) continue
+    for (const spec of item.specifiers) if (spec.local) exported.add(spec.local.name)
+  }
+  function add(binding, kind, direct) {
+    if (!binding) return
+    if (binding.type === 'ObjectPattern') {
+      for (const prop of binding.properties) add(prop.value || prop.argument, kind, direct)
+    } else if (binding.type === 'ArrayPattern') {
+      for (const element of binding.elements) add(element, kind, direct)
+    } else if (binding.type === 'RestElement' || binding.type === 'AssignmentPattern') {
+      add(binding.argument || binding.left, kind, direct)
+    } else if (binding.type === 'Identifier') {
+      const name = binding.name
+      const isExport = direct || exported.has(name)
+      if (kind === 'value' && !isExport) return
+      const key = JSON.stringify([id, kind, name])
+      const ordinal = counts.get(key) || 0
+      counts.set(key, ordinal + 1)
+      const position = range(binding)
+      // TypeScript can attach the type annotation to an identifier's span.
+      if (binding.typeAnnotation) {
+        position.endLineNumber = binding.typeAnnotation.loc.start.line
+        position.endColumn = binding.typeAnnotation.loc.start.column + 1
+      }
+      symbols.push({ id: key + ':' + ordinal, name, kind, exported: isExport, range: position })
+    }
+  }
+  for (const item of body) {
+    const node = item.declaration || item
+    const direct = item.type === 'ExportNamedDeclaration' || item.type === 'ExportDefaultDeclaration'
+    if (node.type === 'ClassDeclaration') add(node.id, 'class', direct)
+    if (node.type === 'FunctionDeclaration' || node.type === 'TSDeclareFunction') add(node.id, 'function', direct)
+    if (node.type === 'VariableDeclaration') {
+      for (const variable of node.declarations) {
+        const type = variable.init?.type
+        const kind = type === 'ArrowFunctionExpression' || type === 'FunctionExpression'
+          ? 'function' : type === 'ClassExpression' ? 'class' : 'value'
+        add(variable.id, kind, direct)
+      }
+    }
+  }
+  return symbols
+}
+
 // Only extract facts from the syntax tree. Resolution depends on other files
 // and must run again even when this source file hasn't changed.
 export function analyzeScript(id, text) {
@@ -51,5 +102,5 @@ export function analyzeScript(id, text) {
     }
   }
   visit(ast.program)
-  return { refs, computed, invalid: ast.errors.length > 0, revision: revisionOf(text) }
+  return { refs, computed, symbols: declarations(id, ast.program.body), invalid: ast.errors.length > 0, revision: revisionOf(text) }
 }
