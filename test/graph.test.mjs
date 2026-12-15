@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile, symlink, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile, symlink, readFile, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { buildGraph } from '../src/main/graph.mjs'
@@ -154,4 +154,48 @@ test('top-level symbols retain stable IDs across line shifts and exclude nested 
   const moved = (await scan(root)).symbols['a/item.ts'][0]
   assert.equal(moved.id, symbols[0].id)
   assert.equal(moved.range.startLineNumber, 2)
+})
+
+test('warm scans reuse analysis and layout but always resolve the current file tree', async t => {
+  const root = await project(t, {
+    'cart.ts': "import { total } from './prices'",
+    'note.md': '[[prices.ts]]',
+    'tax.ts': 'export const tax = 2',
+  })
+  const cache = {}
+  const state = { positions: { 'cart.ts': { x: 12, y: 34 } }, links: [] }
+  const refresh = () => buildGraph(root, state, cache)
+  const first = await refresh()
+  assert.equal(first.unresolved, 1)
+  assert.deepEqual(first.stats, { reads: 3, parses: 2, cacheHits: 0, layoutReused: false })
+  const warm = await refresh()
+  assert.deepEqual(warm.stats, { reads: 0, parses: 0, cacheHits: 3, layoutReused: true })
+  assert.deepEqual(warm.nodes, first.nodes)
+  await writeFile(join(root, 'prices.ts'), 'export const total = 25')
+  const added = await refresh()
+  assert.equal(added.unresolved, 0)
+  assert.deepEqual(added.links.map(l => l.kind), ['import', 'reference'])
+  assert.deepEqual(added.stats, { reads: 1, parses: 1, cacheHits: 3, layoutReused: false })
+  await writeFile(join(root, 'prices.ts'), 'export const subtotal = 2')
+  const saved = await refresh()
+  assert.deepEqual(saved.stats, { reads: 1, parses: 1, cacheHits: 3, layoutReused: true })
+  assert.equal(saved.symbols['prices.ts'][0].name, 'subtotal')
+  assert.notEqual(saved.revisions['prices.ts'], added.revisions['prices.ts'])
+  state.links.push({ source: 'cart.ts', target: 'tax.ts' })
+  const linked = await refresh()
+  assert.equal(linked.stats.parses, 0)
+  assert.equal(linked.stats.layoutReused, true)
+  assert.deepEqual(linked.nodes, saved.nodes)
+  assert.equal(linked.links.at(-1).kind, 'manual')
+  assert.deepEqual(linked.nodes.find(n => n.id === 'cart.ts'), { id: 'cart.ts', x: 12, y: 34 })
+  await rename(join(root, 'prices.ts'), join(root, 'cost.ts'))
+  const renamed = await refresh()
+  assert.equal(renamed.unresolved, 1)
+  assert.equal(renamed.links.length, 1)
+  assert.equal(renamed.stats.parses, 1)
+  assert.equal(cache.files.has('prices.ts'), false)
+  const other = await project(t, { 'cart.ts': "import './cost'" })
+  const changed = await buildGraph(other, state, cache)
+  assert.equal(changed.stats.cacheHits, 0)
+  assert.equal(changed.links.length, 0)
 })

@@ -101,7 +101,12 @@ export function layout(paths, edges, positions) {
   return nodes.map(({ id, x, y }) => ({ id, x, y }))
 }
 
-export async function buildGraph(root, state) {
+// Each project worker owns one cache. Keep extracted facts, never Babel
+// trees or resolved targets. Rebuilding the map drops deleted files.
+export async function buildGraph(root, state, cache = {}) {
+  const previous = cache.root === root ? cache.files : null
+  const files = new Map()
+  const stats = { reads: 0, parses: 0, cacheHits: 0, layoutReused: false }
   const result = await scan(root)
   const { paths } = result
   const byName = new Map()
@@ -123,6 +128,7 @@ export async function buildGraph(root, state) {
   const revisions = {}
   const symbols = {}
   let remainingSymbols = 24000
+  let remainingCachedRefs = 24000
   let unresolved = 0
   let computed = 0
   let occurrenceCount = 0
@@ -132,14 +138,34 @@ export async function buildGraph(root, state) {
     if (!isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
     const file = join(root, source)
     try {
-      const info = await lstat(file)
-      if (!info.isFile() || info.size > 512 * 1024 || bytes + info.size > 24 * 1024 * 1024) {
+      const info = await lstat(file, { bigint: true })
+      const size = Number(info.size)
+      if (!info.isFile() || size > 512 * 1024 || bytes + size > 24 * 1024 * 1024) {
         result.skipped++
         continue
       }
-      bytes += info.size
-      const text = await readFile(file, 'utf8')
-      if (text.includes('\0')) { result.skipped++; continue }
+      bytes += size
+      const stamp = [info.ino, size, info.mtimeNs, info.ctimeNs].join(':')
+      let entry = previous?.get(source)
+      if (entry?.stamp === stamp) {
+        stats.cacheHits++
+      } else {
+        stats.reads++
+        const text = await readFile(file, 'utf8')
+        if (text.includes('\0')) { result.skipped++; continue }
+        if (isScript(source)) {
+          stats.parses++
+          entry = { stamp, analysis: analyzeScript(source, text) }
+        } else {
+          entry = { stamp, text }
+        }
+      }
+      // Don't retain unbounded symbol or occurrence lists beyond scan limits.
+      if (!entry.analysis || (entry.analysis.symbols.length <= remainingSymbols &&
+          entry.analysis.refs.length <= remainingCachedRefs)) {
+        files.set(source, entry)
+        remainingCachedRefs -= entry.analysis?.refs.length || 0
+      }
       const link = (target, kind, location) => {
         if (!target || source === target) return
         const key = source + '\0' + target + '\0' + kind
@@ -152,8 +178,8 @@ export async function buildGraph(root, state) {
           else edges.get(key).occurrences.push(location)
         }
       }
-      if (isScript(source)) {
-        const analysis = analyzeScript(source, text)
+      const { analysis } = entry
+      if (analysis) {
         if (analysis.invalid) errors++
         revisions[source] = analysis.revision
         if (analysis.symbols.length > remainingSymbols) result.limited = true
@@ -166,7 +192,7 @@ export async function buildGraph(root, state) {
           else link(target, ref.kind, ref.range)
         }
       } else {
-        references(source, text, find, uniqueName, link)
+        references(source, entry.text, find, uniqueName, link)
       }
     } catch (err) {
       if (err instanceof SyntaxError || err instanceof RangeError) errors++
@@ -177,6 +203,11 @@ export async function buildGraph(root, state) {
   const manual = state.links.filter(l => ids.has(key(l.source)) && ids.has(key(l.target)))
     .map(l => ({ source: find(l.source), target: find(l.target), kind: 'manual', origin: 'manual' }))
   const links = [...edges.values(), ...manual]
-  const nodes = layout(paths, links, state.positions)
-  return { nodes, links, revisions, symbols, computed, unresolved, errors, skipped: result.skipped, limited: result.limited }
+  // Keep the current map stable across source edits and manual links.
+  // Include manual edges in fresh layouts and explicit Auto layout requests.
+  const layoutKey = JSON.stringify([paths, Array.from(edges.values(), l => [l.source, l.target]), state.positions])
+  stats.layoutReused = cache.root === root && cache.layoutKey === layoutKey
+  const nodes = stats.layoutReused ? cache.nodes : layout(paths, links, state.positions)
+  Object.assign(cache, { root, files, layoutKey, nodes })
+  return { nodes, links, stats, revisions, symbols, computed, unresolved, errors, skipped: result.skipped, limited: result.limited }
 }

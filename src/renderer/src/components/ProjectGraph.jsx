@@ -157,8 +157,23 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   async function edit(change) {
     try {
       await window.api.editGraph(root, change)
-      if (change.type === 'layout') setCamera(null)
-      if (change.type !== 'move') onRefresh()
+      if (change.type === 'layout') {
+        setCamera(null)
+        onRefresh()
+      } else if (change.type === 'link' || change.type === 'unlink') {
+        // A manual connection changes neither source analysis nor positions.
+        const { source, target } = change
+        const manual = { source, target, kind: 'manual', origin: 'manual' }
+        const key = edgeId(manual)
+        setGraph(prev => {
+          const links = prev.links.filter(l => edgeId(l) !== key)
+          if (change.type === 'link' && prev.nodes.some(n => n.id === source) &&
+              prev.nodes.some(n => n.id === target)) links.push(manual)
+          return { ...prev, links }
+        })
+        setInspection(id => id === key ? null : id)
+        setTarget('')
+      }
       setError('')
     } catch (err) {
       setError('Graph changes could not be saved. ' + err.message)

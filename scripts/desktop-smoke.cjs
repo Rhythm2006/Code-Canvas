@@ -57,19 +57,21 @@ async function testDesktop() {
     const node = page.locator('[data-node="index.cjs"]')
     const transform = await node.getAttribute('transform')
     await occurrences.nth(1).click()
-    const highlight = page.locator('.monaco-editor .selected-text').first()
-    await highlight.waitFor()
-    const line = page.locator('.view-lines .view-line').nth(2)
-    assert.ok(Math.abs((await highlight.boundingBox()).y - (await line.boundingBox()).y) < 3)
+    // Wait for Monaco to paint the new selection. The previous selection can
+    // remain visible for one frame when returning to an already open tab.
+    const selectedLine = line => page.waitForFunction(number => {
+      const highlight = document.querySelector('.monaco-editor .selected-text')?.getBoundingClientRect()
+      const row = document.querySelectorAll('.monaco-editor .view-lines .view-line')[number - 1]?.getBoundingClientRect()
+      return highlight?.width && row?.height && Math.abs(highlight.y - row.y) < 3
+    }, line, { timeout: 15000 })
+    await selectedLine(3)
     await button('Graph').click()
     await occurrences.first().waitFor()
     assert.equal(await node.getAttribute('transform'), transform)
     await button('All files').waitFor()
     await page.getByText('▸ Expand symbols · 1').click()
     await page.locator('.symbol-grid').getByText('subtotal').click()
-    await highlight.waitFor()
-    const declaration = page.locator('.view-lines .view-line').nth(3)
-    assert.ok(Math.abs((await highlight.boundingBox()).y - (await declaration.boundingBox()).y) < 3)
+    await selectedLine(4)
     await button('Graph').click()
     await button('Back to graph').click()
     assert.equal(await node.getAttribute('transform'), transform)
@@ -187,6 +189,16 @@ async function testDesktop() {
     await page.locator('.impact-list').getByText('checkout.ts').click()
     assert.deepEqual(await page.locator('.impact-trace button').allTextContents(),
       ['checkout.ts', '→ index.ts', '→ prices.ts'])
+    const png = join(profile, 'impact.png')
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+    }, png)
+    await button('Export graph PNG').click()
+    for (let i = 0; i < 50; i++) {
+      if ((await readFile(png).catch(() => null))?.length > 24) break
+      await page.waitForTimeout(100)
+    }
+    assert.equal((await readFile(png)).subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
     await page.locator('.impact select').selectOption('1')
     assert.equal(await page.locator('[data-node]').count(), 2)
     await select('a.js')
@@ -198,7 +210,11 @@ async function testDesktop() {
     await writeFile(join(other, 'checkout.ts'), '// external change')
     await occurrences.first().click()
     await page.getByText(/Source changed on disk. Refresh the graph/).waitFor()
-    console.log('Impact, cycle and stale source checks passed.')
+    const refreshed = await page.evaluate(dir => window.api.scanGraph(dir), await project())
+    assert.equal(refreshed.stats.parses, 1)
+    assert.equal(refreshed.stats.cacheHits, 6)
+    assert.ok(!refreshed.links.some(link => link.source === 'checkout.ts'))
+    console.log('Impact, PNG export, cycle, stale source and incremental refresh checks passed.')
   } finally {
     await app?.close()
     await rm(profile, { recursive: true, force: true, maxRetries: 3 })

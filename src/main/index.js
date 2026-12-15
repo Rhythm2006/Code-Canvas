@@ -249,6 +249,7 @@ if (!gotLock) {
 
   // Make sure no shell/compiler processes are left behind when we quit.
   app.on('before-quit', () => {
+    stopScanner()
     for (const p of ptys.values()) {
       try {
         p.kill()
@@ -295,6 +296,7 @@ ipcMain.handle('project:setRoot', async (_e, dir) => {
   } catch {
     return null
   }
+  stopScanner()
   projectRoot = resolve(dir)
   return { root: uiPath(projectRoot), name: basename(projectRoot) || uiPath(projectRoot) }
 })
@@ -307,26 +309,53 @@ ipcMain.handle('settings:set', (_e, patch) => saveSettings(patch))
 // --- project graph ----------------------------------------------------------
 
 let scanWorker
+let pendingScan
+let scanRevision = 0
+
+function stopScanner(error = new Error('Graph scan interrupted.')) {
+  scanRevision++
+  pendingScan?.reject(error)
+  pendingScan = null
+  scanWorker?.terminate()
+  scanWorker = null
+}
+
+// Reuse a worker between scans. Only one request may mutate its cache.
+// A superseded scan can be deep in synchronous D3 layout, so cancel it.
+function startScanner(dir) {
+  const worker = graphWorker({ workerData: { root: dir } })
+  scanWorker = worker
+  worker.on('message', ({ graph, error }) => {
+    if (scanWorker !== worker || !pendingScan) return
+    if (error) pendingScan.reject(new Error(error))
+    else pendingScan.resolve(graph)
+    pendingScan = null
+  })
+  worker.once('error', err => {
+    if (scanWorker === worker) stopScanner(err)
+  })
+  worker.once('exit', () => {
+    if (scanWorker === worker) stopScanner()
+  })
+}
+
 ipcMain.handle('graph:scan', async (_event, root) => {
   if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
+  if (pendingScan) stopScanner()
+  const revision = ++scanRevision
   const dir = projectRoot
   let warning
   const state = await readGraphState(dir).catch(err => {
     warning = 'Cannot load .sketch/graph.json. ' + err.message
     return { links: [], positions: {} }
   })
-  if (dir !== projectRoot) throw new Error('Project changed.')
-  scanWorker?.terminate()
-  return new Promise((resolve, reject) => {
-    const worker = graphWorker({ workerData: { root: dir, state } })
-    scanWorker = worker
-    worker.once('message', data => resolve({ ...data, warning }))
-    worker.once('error', reject)
-    worker.once('exit', () => {
-      if (worker === scanWorker) scanWorker = null
-      reject(new Error('Graph scan interrupted.'))
-    })
+  if (dir !== projectRoot || revision !== scanRevision) throw new Error('Graph scan superseded.')
+  if (!scanWorker) startScanner(dir)
+  const graph = await new Promise((resolve, reject) => {
+    pendingScan = { resolve, reject }
+    scanWorker.postMessage({ state })
   })
+  return { ...graph, warning }
 })
 
 // Load excerpts on demand. Reject stale coordinates before preview and again
@@ -348,6 +377,9 @@ ipcMain.handle('graph:edit', async (_event, root, edit) => {
   if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
   if (!['link', 'unlink', 'move', 'layout'].includes(edit.type)) throw new Error('Invalid graph action.')
   await editGraph(projectRoot, edit)
+  if (edit.type === 'layout' && projectRoot && root === uiPath(projectRoot)) {
+    scanWorker?.postMessage({ resetLayout: true })
+  }
 })
 
 async function remapGraph(root, path, target) {
