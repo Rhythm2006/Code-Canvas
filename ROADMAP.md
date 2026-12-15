@@ -4,7 +4,24 @@
 
 This is a proposal for the Windows and Apple silicon feature branch. [PLAN.md](PLAN.md) records the original editor plan. The audit below covers [b04bd8a](https://github.com/Rhythm2006/Code-Canvas/tree/b04bd8ad1e4954e94ab0f29faee5b8d3c6be18cf). The package still reports 1.0.0. Version numbers below describe planned milestones.
 
-## What works today
+## Phase 1 implementation
+
+M0 through M5 are implemented on `feature/windows-project-graph`. See [the graph walkthrough](README.md#trace-a-change-before-editing) and the [packaged desktop checks](scripts/desktop-smoke.cjs). The audit below records the starting point. A public release still needs the release checks and a version decision.
+
+### Local scan measurements
+
+Median of three runs on the same Linux x64 machine with Node 24.22.3. Each run used [the same benchmark](scripts/benchmark-graph.mjs) with a fresh in-memory cache and a chain of TypeScript files. The edit adds a comment to one file and leaves connections unchanged. Times include directory scanning, analysis, resolution and layout. Worker startup, IPC and rendering are outside this measurement.
+
+| Files | Scan | Baseline 858d600 | Phase 1 | Files parsed before → after |
+|---|---|---:|---:|---:|
+| 100 | Cold | 181 ms | 181 ms | 100 → 100 |
+| 100 | One edit | 131 ms | 10 ms | 100 → 1 |
+| 1,000 | Cold | 1,505 ms | 1,366 ms | 1,000 → 1,000 |
+| 1,000 | One edit | 1,195 ms | 71 ms | 1,000 → 1 |
+
+Run `node scripts/benchmark-graph.mjs` to repeat. The baseline parsed every fixture file on each pass. Cold timings varied substantially. Changes to the automatic connections or file set can still require a full layout. Manual links update the current view without a scan. A fresh layout incorporates them. The cache checks file metadata and only lasts while the project's worker is alive. Navigation also verifies the source content against its saved hash.
+
+## Starting point
 
 Code, Draw and Graph share one project. Graph reads saved files in a worker, lays them out with D3, and already supports search, one-hop focus, backlinks, manual connections, pinned positions and PNG export. The editor can open a file from the inspector. See [the current graph](docs/project-graph.png).
 

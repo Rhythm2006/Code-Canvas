@@ -135,10 +135,20 @@ Run `npm run checksums` after packaging. The installer and `SHA256SUMS.txt` will
 
 Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Mac). The graph reads saved files locally. It refreshes when you enter Graph, return from another app, save, or change the file tree. Use **Refresh** to pick up other changes immediately.
 
-- **Follow dependencies.** An arrow from `main.ts` to `utils.ts` means that `main.ts` references `utils.ts`. Select a file to see **Outgoing** links and **Backlinks**. The latter tell you which other files may be affected by a change. **Focus** shows just the selected file and its direct neighbors. **Open file** takes you to the editor.
+- **Follow dependencies.** An arrow from `main.ts` to `utils.ts` means that `main.ts` references `utils.ts`. Select a file to see **Outgoing** links and **Backlinks**. Backlinks include code, notes and manual links. **Focus** shows just the selected file and its direct neighbors. **Open file** takes you to the editor.
 - **Add a link.** Select a node, choose a destination under **Add connection**, and click **Link**. A dashed line marks the new relationship. Use **×** beside a manual link to remove it. Automatic links follow the source code.
 - **Organize the view.** Drag a node to pin its position, drag the background to pan, and scroll to zoom. **Fit** centers the current view. **Auto layout** clears all pins. Hide **Isolated files** to reduce clutter. Use the search box to locate any indexed path, including hidden nodes.
 - **Share your map.** **Export graph PNG** captures the current workspace. Manual links and positions live in `.sketch/graph.json` as project-relative paths. They travel with the folder between operating systems. Renames and deletions in the Explorer update those paths. Renaming a file does not rewrite source imports.
+
+### Trace a change before editing
+
+![The highlighted route from checkout.ts through index.ts to prices.ts](docs/impact.png)
+
+1. Find a file such as `prices.ts` and select **Impact**. Choose a depth to see direct and indirect dependents. Click a result to highlight its shortest path back to the selected file. A dependency cycle shows a path back to the start.
+2. Select an arrow with the mouse or press Enter on it. You can also choose the relationship type beside a file in the inspector. For parsed JavaScript and TypeScript connections, each occurrence shows the saved statement and line. Click a statement to select it in the editor.
+3. Return to **Graph** to resume at the same zoom and selection. Choose **Expand symbols** on a JS or TS file to search its top-level functions, classes and exported values. Pick a name to jump to its declaration. **Back to graph** restores your map.
+
+Impact follows saved code dependencies. Notes and manual links stay in backlinks. Static paths show where to investigate a change and cannot prove that a function runs. Check the scan warnings for incomplete results. Save unsaved edits and refresh before jumping to a changed file. The analysis runs on your machine without an AI account or API key.
 
 ### What gets connected automatically?
 
@@ -150,9 +160,9 @@ Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Ma
 | C/C++ | Quoted local includes |
 | CSS/SCSS | Quoted `@import` and `@use` paths |
 
-For example, save `export { sum } from './math'` in `index.ts` beside `math.ts`. The graph shows a **re-export** edge. A note containing `[[index.ts]]` adds a backlink from the note. Standalone exports appear as files until another file references them.
+For example, save `export { sum } from './math'` in `index.ts` beside `math.ts`. The graph shows a **re-export** edge. A note containing `[[index.ts]]` adds a backlink from the note. Use **Expand symbols** to explore a file even when nothing imports it yet.
 
-The scanner skips symlinks, common dependency and output directories, and unsupported formats. It indexes up to 1,000 files, 3,000 directories and 6,000 automatic links, reading up to 512 KiB per source file and 24 MiB total. The view reports skipped files and parse issues. Computed imports, package aliases and language-specific build rules may need manual links. The graph never executes project code.
+The scanner skips symlinks, common dependency and output directories, and unsupported formats. It indexes up to 1,000 files, 3,000 directories and 6,000 automatic links, 24,000 source ranges and 24,000 declarations, reading up to 512 KiB per source file and 24 MiB total. The view reports skipped files and parse issues. Computed imports, package aliases and language-specific build rules may need manual links. The graph never executes project code.
 
 ---
 
