@@ -196,7 +196,7 @@
 .graph-footer label { margin-left: auto; cursor: pointer; }
 .graph-footer .graph-tip { color: #96949e; }
 @media (max-width: 850px) {
-  .graph-footer .graph-tip, .graph-heading span { display: none; }
+  .graph-footer .graph-tip { display: none; }
 }
 .graph-relation { gap: 2px; }
 .graph-relation .graph-explain { flex: none; background: #292f39; }

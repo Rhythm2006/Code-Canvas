@@ -431,6 +431,31 @@ export default function App() {
       onCancel: () => setDialog(null),
     })
 
+  const newNote = (file, symbol) => {
+    let pending = false
+    setDialog({
+      kind: 'input',
+      title: 'New linked note',
+      message: 'Saved in notes/ and linked to ' + file + (symbol ? '#' + symbol : ''),
+      placeholder: 'Note title',
+      confirmLabel: 'Create note',
+      onConfirm: async title => {
+        if (pending) return
+        pending = true
+        try {
+          const { id, content } = await window.api.createNote(root, { file, symbol, title })
+          if (root !== rootRef.current) return
+          setDialog(null)
+          bumpTree()
+          addTab(root.replace(/\/$/, '') + '/' + id, nameOf(id), content)
+        } catch (err) {
+          showError('Could not create note', err)
+        }
+      },
+      onCancel: () => { if (!pending) setDialog(null) },
+    })
+  }
+
   const newFile = (dir) => {
     setDialog({
       kind: 'input',
@@ -974,6 +999,7 @@ export default function App() {
                 root={root}
                 viewRef={graphView}
                 onJump={openGraphSource}
+                onNote={newNote}
                 version={treeVersion + saveVersion}
                 onRefresh={bumpTree}
                 onOpen={id => openFile({

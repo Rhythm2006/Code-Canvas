@@ -17,10 +17,21 @@ function range({ loc: { start, end } }) {
 function declarations(id, body) {
   const symbols = []
   const counts = new Map()
-  const exported = new Set()
+  const exported = new Map()
+  function expose(local, name) {
+    if (!local) return
+    if (!exported.has(local)) exported.set(local, new Set())
+    exported.get(local).add(name)
+  }
   for (const item of body) {
-    if (item.type !== 'ExportNamedDeclaration' || item.source) continue
-    for (const spec of item.specifiers) if (spec.local) exported.add(spec.local.name)
+    if (item.type === 'ExportDefaultDeclaration') {
+      const decl = item.declaration
+      expose(decl.type === 'Identifier' ? decl.name : decl.id?.name, 'default')
+    }
+    if (item.type !== 'ExportNamedDeclaration' || item.source || item.exportKind === 'type') continue
+    for (const spec of item.specifiers) {
+      if (spec.local && spec.exportKind !== 'type') expose(spec.local.name, spec.exported.name ?? spec.exported.value)
+    }
   }
   function add(binding, kind, direct) {
     if (!binding) return
@@ -32,7 +43,9 @@ function declarations(id, body) {
       add(binding.argument || binding.left, kind, direct)
     } else if (binding.type === 'Identifier') {
       const name = binding.name
-      const isExport = direct || exported.has(name)
+      const exportNames = [...(exported.get(name) || [])]
+      if (direct && !exportNames.includes(name)) exportNames.push(name)
+      const isExport = !!exportNames.length
       if (kind === 'value' && !isExport) return
       const key = JSON.stringify([id, kind, name])
       const ordinal = counts.get(key) || 0
@@ -43,12 +56,12 @@ function declarations(id, body) {
         position.endLineNumber = binding.typeAnnotation.loc.start.line
         position.endColumn = binding.typeAnnotation.loc.start.column + 1
       }
-      symbols.push({ id: key + ':' + ordinal, name, kind, exported: isExport, range: position })
+      symbols.push({ id: key + ':' + ordinal, name, kind, exportNames, exported: isExport, range: position })
     }
   }
   for (const item of body) {
     const node = item.declaration || item
-    const direct = item.type === 'ExportNamedDeclaration' || item.type === 'ExportDefaultDeclaration'
+    const direct = item.type === 'ExportNamedDeclaration'
     if (node.type === 'ClassDeclaration') add(node.id, 'class', direct)
     if (node.type === 'FunctionDeclaration' || node.type === 'TSDeclareFunction') add(node.id, 'function', direct)
     if (node.type === 'VariableDeclaration') {
@@ -82,7 +95,22 @@ export function analyzeScript(id, text) {
     }
     const specifier = literal.value
     if (!/^\.{1,2}(\/|$)/.test(specifier)) return
-    refs.push({ specifier, kind, range: range(node) })
+    // Only explicit value bindings establish a symbol connection. An import
+    // of a namespace or an execution-only import is still a file edge.
+    const location = range(node)
+    const bindings = []
+    if (node.importKind !== 'type' && node.exportKind !== 'type') {
+      for (const s of node.specifiers || []) {
+        if (s.importKind === 'type' || s.exportKind === 'type') continue
+        if (s.type === 'ImportDefaultSpecifier') bindings.push({ name: 'default', local: s.local.name })
+        if (s.type === 'ImportSpecifier') bindings.push({ name: s.imported.name ?? s.imported.value, local: s.local.name })
+        if (s.type === 'ExportSpecifier') bindings.push({
+          name: s.local.name ?? s.local.value, exported: s.exported.name ?? s.exported.value,
+        })
+      }
+    }
+    if (bindings.length) location.bindings = bindings
+    refs.push({ specifier, kind, range: location })
   }
 
   function visit(node) {

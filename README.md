@@ -145,6 +145,24 @@ Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Ma
 
 The map uses the system’s reduced-motion preference. With reduced motion on, changes to the layout and zoom take effect immediately.
 
+### Explore architecture and follow an export
+
+Choose **Graph → Architecture**. Folders represent real paths in the project. Larger folders contain more indexed files. Each arrow groups code dependencies from one area to another. Thicker lines indicate more connections. The overview ranks files by the number of distinct files that depend on them.
+
+![Code Canvas showing the two folders that use its shared layout module](docs/architecture.png)
+
+- Select a folder and choose **Expand folder** to see its contents. Use the minus button for that folder to collapse it. Architecture positions last for the current grouping in this session and leave your pins in **Files** untouched.
+- Select a line to see each file pair and relationship. Choose a pair to inspect its evidence in **Files**. Markdown references and manual connections stay out of the dependency counts.
+- Choose a JavaScript or TypeScript file from a folder, then **Connections & notes** below a declaration. Select an import to jump to the statement. This follows explicit ES module imports and re-exports, including renamed bindings. Wildcard exports, namespace access, dynamic imports, CommonJS and type-only imports are outside this symbol view. A static import does not prove a runtime call.
+
+![Locations importing the shared layout function](docs/symbol-connections.png)
+
+### Keep notes with your code
+
+In **Files**, select a file and use **Add file note**. For a declaration, use **Expand symbols → Connections & notes → Add symbol note**. Enter a title to create a Markdown file under `notes/` and open it for editing. The app never replaces an existing note with the same filename.
+
+Keep the generated project-relative wiki link, such as `[[/src/prices.ts#total]]`. Select the note in **Files** to follow that link back to the declaration. A name must match one top-level declaration in that file. If the file or name changes, update the Markdown link manually. Copy the notes with your project to keep them on another machine.
+
 ### Trace a change before editing
 
 ![The highlighted route from checkout.ts through index.ts to prices.ts](docs/impact.png)

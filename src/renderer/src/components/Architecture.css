@@ -1,0 +1,68 @@
+.graph-switch {
+  display: flex;
+  background: #101012;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.graph-switch button { background: transparent; border: none; color: #aaa9b1; }
+.graph-switch button[aria-pressed=true] { background: #37353e; color: #f0edff; }
+.architecture { display: flex; flex: 1; min-height: 0; }
+.architecture [data-folder] .node-dot { fill: #9c88e3; stroke: #c4b5ff; stroke-width: 1px; }
+.architecture .is-center .node-dot { fill: #b9a4ff; }
+.architecture .arch-folder { fill: #31294c; pointer-events: none; }
+.architecture .graph-edge .edge-line { opacity: .66; stroke: #ada3cb; }
+.architecture .graph-edge:not(.is-near, :hover, :focus-visible, [aria-pressed=true]) .edge-line {
+  stroke-width: var(--weight, 1);
+}
+.architecture .has-focus .graph-edge:not(.is-near, :hover, :focus-visible) .edge-line { opacity: .12; }
+.arch-collapse {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  max-width: calc(100% - 78px);
+  max-height: 80px;
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.arch-collapse button { color: #cebefc; background: #2c2739; overflow-wrap: anywhere; }
+.arch-inspector { width: clamp(264px, 27vw, 370px); }
+.arch-inspector p { margin-top: 10px; }
+.arch-inspector .arch-row, .arch-inspector .arch-edge {
+  display: flex;
+  background: transparent;
+  border: none;
+  width: 100%;
+  text-align: left;
+  padding: 9px 7px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.arch-inspector .arch-edge {
+  flex-direction: column;
+  gap: 5px;
+  align-items: stretch;
+  background: #29282e;
+  margin-bottom: 8px;
+}
+.arch-edge span { color: #c2b1fa; }
+.arch-inspector small { color: #aaa8b9; flex: none; font-size: 11px; }
+.arch-inspector .arch-expand { background: #453863; color: #ede5ff; width: 100%; }
+@media(max-width: 970px) {
+  .graph-heading { gap: 5px; }
+}
+.symbol-item { display: grid; border-radius: 9px; background: #262930; padding: 3px; }
+.symbol-item button { border: 0; }
+.symbol-item button:last-child { color: #c6b6fa; padding: 8px 12px; background: #302e3b; }
+.symbol-detail { padding: 12px 22px 24px; max-width: 760px; overflow-wrap: anywhere; }
+.symbol-detail h3 { margin: 8px 0 16px; font: 19px var(--font-mono); color: #cec2ff; }
+.symbol-detail h4 { margin: 24px 0 10px; }
+.symbol-detail p, .symbol-detail small { color: #afb2bb; line-height: 1.55; }
+.symbol-detail .symbol-use { display: block; text-align: left; margin-bottom: 8px; padding: 12px; width: 100%; }
+.symbol-use code { display: block; margin-top: 8px; color: #9edcca; white-space: normal; }
+.graph-inspector .file-note { width: 100%; margin-top: 8px; background: transparent; color: #cbbcfd; }
+.graph-inspector .note-anchor { margin-top: 6px; overflow-wrap: anywhere; width: 100%; text-align: left; }

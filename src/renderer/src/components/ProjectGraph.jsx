@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { edgeId, LinkEvidence } from './GraphEdges'
 import { analyzeImpact, isDependency } from '../lib/impact.mjs'
+import { initialFolders } from '../lib/architecture.mjs'
+import Architecture from './Architecture'
 import GraphMap from './GraphMap'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
 import GraphImpact from './GraphImpact'
@@ -29,9 +31,12 @@ function Relations({ title, links, field, onSelect, onInspect, onRemove }) {
   </section>
 }
 
-export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef, onJump }) {
+export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef, onJump, onNote }) {
   const saved = viewRef.current.root === root ? viewRef.current : {}
+  const [overview, setOverview] = useState(saved.overview ?? false)
+  const [architecture, setArchitecture] = useState(saved.architecture ?? { positions: new Map() })
   const [inspection, setInspection] = useState(saved.inspection ?? null)
+  const [symbol, setSymbol] = useState(saved.symbol ?? null)
   const [expanded, setExpanded] = useState(saved.expanded ?? false)
   const [trace, setTrace] = useState(saved.trace ?? null)
   const [impact, setImpact] = useState(saved.impact ?? false)
@@ -48,8 +53,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [options, setOptions] = useState(saved.options ?? { colors: false, arrows: false })
   const camera = useRef(saved.camera?.current ?? null)
   useLayoutEffect(() => {
-    viewRef.current = { root, selection, local, isolated, camera, options, inspection, expanded, impact, depth, trace, query }
-  }, [root, selection, local, isolated, camera, options, inspection, expanded, impact, depth, trace, query])
+    viewRef.current = { root, selection, local, isolated, camera, options, overview, architecture, inspection, expanded, symbol, impact, depth, trace, query }
+  }, [root, selection, local, isolated, camera, options, overview, architecture, inspection, expanded, symbol, impact, depth, trace, query])
 
   useEffect(() => {
     let current = true
@@ -58,6 +63,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     window.api.scanGraph(root).then(data => {
       if (!current) return
       setGraph(data)
+      if (data.nodes.length) setArchitecture(prev => prev.expanded ? prev : { ...prev, expanded: initialFolders(data.nodes) })
       setInspection(key => key && data.links.some(l => edgeId(l) === key) ? key : null)
       setTarget('')
       setSelection(id => data.nodes.some(n => n.id === id) ? id : null)
@@ -118,7 +124,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   }
 
   function select(id, reveal = false) {
+    setOverview(false)
     setExpanded(false)
+    setSymbol(null)
     setImpact(false)
     setTrace(null)
     setInspection(null)
@@ -164,6 +172,14 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     edit({ type: 'move', source: id, position })
   }
 
+  function showAnchor(id, name) {
+    const matches = graph.symbols[id]?.filter(s => s.name === name)
+    if (matches?.length !== 1) return
+    select(id, true)
+    setExpanded(true)
+    setSymbol(matches[0].id)
+  }
+
   const notice = [
     error || graph.warning,
     graph.limited && 'Scan limit reached',
@@ -175,10 +191,14 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
 
   return (
     <div className="project-graph" onKeyDown={e => {
-      if (e.key === 'Escape') showSymbols ? setExpanded(false) : query ? setQuery('') : select(null)
+      if (overview && e.key === 'Escape') { setQuery(''); return }
+      if (e.key === 'Escape') showSymbols ? symbol ? setSymbol(null) : setExpanded(false) : query ? setQuery('') : select(null)
     }}>
       <div className="graph-heading">
-        <strong>Project graph</strong>
+        <div className="graph-switch" role="group" aria-label="Graph view">
+          <button aria-pressed={!overview} onClick={() => setOverview(false)}>Files</button>
+          <button aria-pressed={overview} onClick={() => setOverview(true)}>Architecture</button>
+        </div>
         <span>{graph.nodes.length} files · {graph.links.length} links</span>
         <div className="graph-search">
           <input type="search" placeholder="Find a file…" aria-label="Find a file" value={query}
@@ -192,6 +212,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         <button onClick={onRefresh} disabled={loading} title="Scan saved files again">↻ Refresh</button>
       </div>
       {notice && <div className="graph-notice" role="status">{notice}</div>}
+      {overview ? <Architecture graph={graph} loading={loading} state={architecture} setState={setArchitecture}
+        inspect={link => { setLocal(false); inspect(link); camera.current = null }}
+        selectFile={id => { select(id, true); setLocal(false); setExpanded(!!graph.symbols?.[id]?.length) }} /> : <>
       <div className="graph-body">
         <div className="graph-stage">
           <GraphMap nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}
@@ -203,8 +226,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             {loading ? 'Mapping files…' : graph.nodes.length ? 'No connected files. Show isolated files to add links.' :
               'No supported files found. Create a code file or Markdown note to get started.'}
           </div>}
-          {showSymbols && <GraphSymbols key={selection} file={selection} symbols={symbols}
-            revision={graph.revisions[selection]} onJump={onJump} onClose={() => setExpanded(false)} />}
+          {showSymbols && <GraphSymbols key={selection} file={selection} graph={graph}
+            active={symbol} onActive={setSymbol} onOpen={onOpen} onNote={onNote} onJump={onJump} onClose={() => setExpanded(false)} />}
         </div>
         {selection && <aside ref={inspector} className="graph-inspector">
           <div className="graph-inspector-title">
@@ -230,6 +253,14 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             onClick={() => setExpanded(!expanded)}>
             {showSymbols ? '▾ Collapse' : '▸ Expand'} symbols · {symbols.length}
           </button>}
+          <button className="file-note" onClick={() => onNote(selection)}>+ Add file note</button>
+          {outgoing.filter(l => l.anchors?.length && graph.symbols[l.target]).map(l => l.anchors.map(name => {
+            const unique = graph.symbols[l.target]?.filter(s => s.name === name).length === 1
+            return <button className="note-anchor" key={JSON.stringify([l.target, name])} disabled={!unique}
+              onClick={() => showAnchor(l.target, name)}>
+              {l.target}#{name}{unique ? ' ↗' : ' · No unique declaration'}
+            </button>
+          }))}
           {inspected && <LinkEvidence key={inspection + graph.revisions[inspected.source]}
             root={root} link={inspected} revision={graph.revisions[inspected.source]}
             onJump={onJump} onSelect={id => select(id, true)} onClose={() => setInspection(null)} />}
@@ -260,6 +291,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           onChange={e => { setIsolated(e.target.checked); camera.current = null }} /> Isolated files</label>
         </>}
       </div>
+      </>}
     </div>
   )
 }

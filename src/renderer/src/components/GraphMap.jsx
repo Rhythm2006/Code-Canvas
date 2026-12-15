@@ -15,8 +15,9 @@ function category(id) {
 function Connections({ links, inspected, route, onInspect }) {
   return links.map((link, i) => {
     const { source, target, kind } = link
-    const label = source + ' → ' + target + ' · ' + kind
+    const label = source + ' → ' + target + ' · ' + (link.evidence ? link.evidence.length + ' links' : kind)
     return <g key={edgeId(link)} className="graph-edge" data-index={i} data-kind={kind}
+      style={link.evidence ? { '--weight': Math.min(4, 1 + Math.log2(link.evidence.length) * .65) } : undefined}
       data-traced={route.get(source) === target || undefined} role="button" tabIndex={0}
       aria-label={label} aria-pressed={inspected === link} fill="none"
       onKeyDown={e => {
@@ -55,11 +56,11 @@ export default function GraphMap(props) {
       </defs>
       <g className="graph-world">
         <Connections links={props.links} inspected={props.inspected} route={route} onInspect={props.onInspect} />
-        {nodes.map(({ id, label, r }) => {
+        {nodes.map(({ id, label, r, folder }) => {
           const color = !impact ? options.colors ? colors[category(id)] : '#a5a4ad'
             : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
             : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
-          return <g key={id} data-node={id} role="button" aria-label={id} tabIndex={0}
+          return <g key={id} data-node={id} data-folder={folder || undefined} role="button" aria-label={id} tabIndex={0}
             aria-pressed={selection === id} data-route={route.has(id) || undefined} style={{ '--dot': color }}
             onPointerEnter={() => motion.current.hover(id)} onPointerLeave={() => motion.current.hover(null)}
             onFocus={() => motion.current.hover(id)} onBlur={() => motion.current.hover(null)}
@@ -70,6 +71,7 @@ export default function GraphMap(props) {
             <circle r={r} stroke="transparent" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="transparent" />
             <circle className="node-ring" r={r + 4} />
             <circle className="node-dot" r={r} />
+            {folder && <path className="arch-folder" d="M-8 -6H-2L0 -4H8V6H-8Z" transform={'scale(' + r / 15 + ')'} />}
             <text y={r} dy="1.22em" textAnchor="middle">{label}</text>
           </g>
         })}

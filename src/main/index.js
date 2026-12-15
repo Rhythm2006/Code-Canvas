@@ -6,6 +6,7 @@ import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync, cop
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import pty from 'node-pty'
+import { createNote } from './notes.mjs'
 import graphWorker from './graph-worker.mjs?nodeWorker'
 import { IGNORED } from './ignored.mjs'
 import { editGraph, readGraphState } from './graph-store.mjs'
@@ -371,6 +372,11 @@ ipcMain.handle('graph:source', async (_event, root, id, revision) => {
   const text = await readFile(file, 'utf8')
   if (projectRoot !== dir || createHash('sha256').update(text).digest('hex') !== revision) return null
   return text
+})
+
+ipcMain.handle('graph:createNote', (_event, root, note) => {
+  if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
+  return createNote(projectRoot, note)
 })
 
 ipcMain.handle('graph:edit', async (_event, root, edit) => {

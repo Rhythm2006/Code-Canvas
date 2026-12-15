@@ -4,6 +4,10 @@
 
 This is a proposal for the Windows and Apple silicon feature branch. [PLAN.md](PLAN.md) records the original editor plan. The audit below covers [b04bd8a](https://github.com/Rhythm2006/Code-Canvas/tree/b04bd8ad1e4954e94ab0f29faee5b8d3c6be18cf). The package still reports 1.0.0. Version numbers below describe planned milestones.
 
+## Phase 2 first milestone
+
+The [architecture overview and connected notes](README.md#explore-architecture-and-follow-an-export) add expandable folders, cross-folder dependency evidence, explicit import tracing and Markdown links to declarations. These features run locally. The current milestone keeps the existing drawing engine. Drawing attachments, custom groups and named layouts remain future work.
+
 ## Phase 1 implementation
 
 M0 through M5 are implemented on `feature/windows-project-graph`. See [the graph walkthrough](README.md#trace-a-change-before-editing) and the [packaged desktop checks](scripts/desktop-smoke.cjs). The audit below records the starting point. A public release still needs the release checks and a version decision.
