@@ -118,6 +118,7 @@ export async function buildGraph(root, state, cache = {}) {
   }
   const edges = new Map()
   const revisions = {}
+  const modified = {}
   const symbols = {}
   let remainingSymbols = 24000
   let remainingCachedRefs = 24000
@@ -127,10 +128,11 @@ export async function buildGraph(root, state, cache = {}) {
   let bytes = 0
   let errors = 0
   for (const source of paths) {
-    if (!isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
     const file = join(root, source)
     try {
       const info = await lstat(file, { bigint: true })
+      modified[source] = Number(info.mtimeMs)
+      if (!isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
       const size = Number(info.size)
       if (!info.isFile() || size > 512 * 1024 || bytes + size > 24 * 1024 * 1024) {
         result.skipped++
@@ -212,5 +214,5 @@ export async function buildGraph(root, state, cache = {}) {
       })
     : layout(paths, links, state.positions, frames)
   Object.assign(cache, { root, files, layoutKey, nodes, pins })
-  return { nodes, links, frames, pins, stats, revisions, symbols, computed, unresolved, errors, skipped: result.skipped, limited: result.limited }
+  return { nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, errors, skipped: result.skipped, limited: result.limited }
 }

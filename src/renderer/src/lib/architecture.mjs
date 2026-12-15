@@ -2,7 +2,9 @@ import { isDependency } from './impact.mjs'
 
 // Folder IDs end in a slash, so neither a file nor a saved pin can alias one.
 // Keep root files together until expanded. Flat projects start at file level.
-export function architecture(graph, expanded) {
+export function architecture(graph, expanded, custom = []) {
+  const membership = new Map()
+  for (const group of custom) for (const id of group.files) membership.set(id, group.id)
   const groups = new Map()
   const owner = new Map()
   const hasFolder = graph.nodes.some(n => n.id.includes('/'))
@@ -13,6 +15,8 @@ export function architecture(graph, expanded) {
       const folder = id.slice(0, i + 1)
       if (!expanded.has(folder)) { group = folder; break }
     }
+    const assigned = membership.get(id)
+    if (assigned) group = expanded.has(assigned) ? id : assigned
     if (!groups.has(group)) groups.set(group, { id: group, files: [], internal: 0, incoming: [], outgoing: [] })
     groups.get(group).files.push(id)
     owner.set(id, group)

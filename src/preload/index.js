@@ -7,6 +7,8 @@ const api = {
   setProjectRoot: (dir) => ipcRenderer.invoke('project:setRoot', dir),
   getProjectRoot: () => ipcRenderer.invoke('project:root'),
 
+  loadWorkspace: root => ipcRenderer.invoke('workspace:load', root),
+  saveWorkspace: (root, revision, data) => ipcRenderer.invoke('workspace:save', root, revision, data),
   createNote: (root, note) => ipcRenderer.invoke('graph:createNote', root, note),
   graphSource: (root, id, revision) => ipcRenderer.invoke('graph:source', root, id, revision),
   scanGraph: (root) => ipcRenderer.invoke('graph:scan', root),

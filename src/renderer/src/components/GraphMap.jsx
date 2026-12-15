@@ -56,18 +56,18 @@ export default function GraphMap(props) {
       </defs>
       <g className="graph-world">
         <Connections links={props.links} inspected={props.inspected} route={route} onInspect={props.onInspect} />
-        {nodes.map(({ id, label, r, folder }) => {
+        {nodes.map(({ id, label, r, folder, custom }) => {
           const color = !impact ? options.colors ? colors[category(id)] : '#a5a4ad'
             : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
             : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
-          return <g key={id} data-node={id} data-folder={folder || undefined} role="button" aria-label={id} tabIndex={0}
+          return <g key={id} data-node={id} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={custom ? label : id} tabIndex={0}
             aria-pressed={selection === id} data-route={route.has(id) || undefined} style={{ '--dot': color }}
             onPointerEnter={() => motion.current.hover(id)} onPointerLeave={() => motion.current.hover(null)}
             onFocus={() => motion.current.hover(id)} onBlur={() => motion.current.hover(null)}
             onKeyDown={e => {
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(id) }
             }}>
-            <title>{id}</title>
+            <title>{custom ? label : id}</title>
             <circle r={r} stroke="transparent" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="transparent" />
             <circle className="node-ring" r={r + 4} />
             <circle className="node-dot" r={r} />

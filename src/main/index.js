@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import pty from 'node-pty'
 import { createNote } from './notes.mjs'
+import { loadWorkspace, saveWorkspace, changeWorkspace, remapWorkspace } from './workspace.mjs'
 import graphWorker from './graph-worker.mjs?nodeWorker'
 import { IGNORED } from './ignored.mjs'
 import { editGraph, readGraphState } from './graph-store.mjs'
@@ -374,6 +375,15 @@ ipcMain.handle('graph:source', async (_event, root, id, revision) => {
   return text
 })
 
+ipcMain.handle('workspace:load', (_event, root) => {
+  if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
+  return loadWorkspace(projectRoot)
+})
+ipcMain.handle('workspace:save', (_event, root, revision, data) => {
+  if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
+  return saveWorkspace(projectRoot, revision, data)
+})
+
 ipcMain.handle('graph:createNote', (_event, root, note) => {
   if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
   return createNote(projectRoot, note)
@@ -389,6 +399,12 @@ ipcMain.handle('graph:edit', async (_event, root, edit) => {
 })
 
 async function remapGraph(root, path, target) {
+  try {
+    await changeWorkspace(root, ({ data }) => remapWorkspace(data,
+      uiPath(relative(root, path)), target && uiPath(relative(root, target))))
+  } catch (err) {
+    logError('workspace', err)
+  }
   try {
     await editGraph(root, {
       type: target ? 'rename' : 'delete',

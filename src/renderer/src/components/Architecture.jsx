@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { architecture, toggleFolder } from '../lib/architecture.mjs'
+import MapTools from './MapTools'
 import GraphMap from './GraphMap'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
 import './Architecture.css'
 
-const label = id => id === './' ? 'Root files' : id.replace(/\/$/, '')
 const defaultDisplay = { arrows: true, colors: false }
 const noRoute = new Map()
 
@@ -27,11 +27,13 @@ function useArchitectureLayout(data) {
   return result?.key === key ? result : null
 }
 
-export default function Architecture({ graph, state, setState, inspect, selectFile, loading }) {
+export default function Architecture({ graph, state, setState, inspect, selectFile, loading, workspace, persist, openBoard }) {
   const { expanded = new Set(), selection, pair, positions, options } = state
   const patch = changes => setState(prev => ({ ...prev, ...changes }))
   const camera = useRef(null)
-  const data = useMemo(() => architecture(graph, expanded), [graph, expanded])
+  const custom = state.custom === false ? null : workspace.groups
+  const label = id => id === './' ? 'Root files' : workspace.groups.find(g => g.id === id)?.name || id.replace(/\/$/, '')
+  const data = useMemo(() => architecture(graph, expanded, custom || []), [graph, expanded, custom])
   const layout = useArchitectureLayout(data)
   const group = data.groups.get(selection)
   const inspected = pair && data.links.find(l => l.source === pair.source && l.target === pair.target)
@@ -40,7 +42,8 @@ export default function Architecture({ graph, state, setState, inspect, selectFi
     const g = data.groups.get(n.id)
     const folder = n.id.endsWith('/')
     const name = label(n.id)
-    return { ...n, ...positions.get(n.id), folder,
+    const pin = positions.get(n.id)
+    return { ...n, x: pin?.x ?? n.x, y: pin?.y ?? n.y, folder, custom: n.id.startsWith(':'),
       label: (name.length > 30 ? '…' + name.slice(-29) : name) + (folder ? ' · ' + g.files.length : ''),
       r: folder ? 13 + Math.min(12, Math.sqrt(g.files.length) * 2) : nodeRadius(g.incoming.length + g.outgoing.length) }
   }) || [], [layout, data, positions])
@@ -66,7 +69,7 @@ export default function Architecture({ graph, state, setState, inspect, selectFi
   }}>
     <div className="graph-stage">
       {expanded.size > 0 && <div className="arch-collapse">
-        {[...expanded].map(id => <button key={id} onClick={() => toggle(id)} title={'Collapse ' + label(id)}>− {label(id)}</button>)}
+        {[...expanded].filter(id => !id.startsWith(':') || custom?.some(g => g.id === id)).map(id => <button key={id} onClick={() => toggle(id)} title={'Collapse ' + label(id)}>− {label(id)}</button>)}
       </div>}
       {nodes.length > 0 ? <GraphMap nodes={nodes} links={data.links} camera={camera}
         frames={positions.size ? [] : layout.frames} pins={new Set(positions.keys())} loading={loading}
@@ -82,6 +85,8 @@ export default function Architecture({ graph, state, setState, inspect, selectFi
         <strong>{inspected ? 'Connection details' : group ? label(group.id) : 'Project overview'}</strong>
         {group && <button title="Back to overview" onClick={() => choose(null)}>×</button>}
       </div>
+      <MapTools graph={graph} workspace={workspace} persist={persist} state={state} patch={patch}
+        camera={camera} defaults={defaultDisplay} nodes={nodes} openBoard={openBoard} />
       {inspected ? <>
         <p>{label(inspected.source)} → {label(inspected.target)}</p>
         <button onClick={() => choose(inspected.source)}>← Back to {label(inspected.source)}</button>
@@ -92,7 +97,7 @@ export default function Architecture({ graph, state, setState, inspect, selectFi
           </button>)}
       </> : group ? <>
         <p>{group.files.length} {group.files.length === 1 ? 'file' : 'files'} · {group.internal} internal dependencies</p>
-        {group.id.endsWith('/') ? <button className="arch-expand" onClick={() => toggle(group.id)}>Expand folder</button>
+        {group.id.endsWith('/') ? <button className="arch-expand" onClick={() => toggle(group.id)}>{group.id.startsWith(':') ? 'Expand group' : 'Expand folder'}</button>
           : <button className="arch-expand" onClick={() => selectFile(group.id)}>Explore file ↗</button>}
         {list('Depends on', group.outgoing, 'target')}
         {list('Used by', group.incoming, 'source')}
@@ -103,7 +108,7 @@ export default function Architecture({ graph, state, setState, inspect, selectFi
       </> : <>
         <p>{graph.nodes.length} files · {data.dependencies} code dependencies</p>
         <p>Arrows point to dependencies. Select a line to see the files behind it. Note references and manual links are excluded.</p>
-        {!!folders.length && <><h4>Folders · {folders.length}</h4>
+        {!!folders.length && <><h4>Folders & groups · {folders.length}</h4>
           {folders.map(g => <button key={g.id} className="arch-row" onClick={() => choose(g.id)}>
             <span>{label(g.id)}</span><small>{g.files.length} {g.files.length === 1 ? 'file' : 'files'}</small></button>)}</>}
         {!!data.hubs.length && <><h4>Most referenced files</h4>

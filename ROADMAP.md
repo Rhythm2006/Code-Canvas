@@ -4,9 +4,11 @@
 
 This is a proposal for the Windows and Apple silicon feature branch. [PLAN.md](PLAN.md) records the original editor plan. The audit below covers [b04bd8a](https://github.com/Rhythm2006/Code-Canvas/tree/b04bd8ad1e4954e94ab0f29faee5b8d3c6be18cf). The package still reports 1.0.0. Version numbers below describe planned milestones.
 
-## Phase 2 first milestone
+## Phase 2 implementation
 
-The [architecture overview and connected notes](README.md#explore-architecture-and-follow-an-export) add expandable folders, cross-folder dependency evidence, explicit import tracing and Markdown links to declarations. These features run locally. The current milestone keeps the existing drawing engine. Drawing attachments, custom groups and named layouts remain future work.
+The [Phase 2 walkthrough](README.md#find-your-way-around-a-project) covers the project overview, architecture groups, saved layouts, import evidence, Markdown links and drawing attachments. Boards use an independent SVG surface with movable cards and connections derived from the local scan. Draw overlays keep their original format.
+
+[Workspace tests](test/workspace.test.mjs) cover portability, stale writes, recovery, grouping, cycle detection and board geometry. The [desktop workflow](scripts/desktop-smoke.cjs) checks navigation and saved state against a temporary project. Task tracking and optional AI integrations remain separate milestones.
 
 ## Phase 1 implementation
 
@@ -54,7 +56,7 @@ Use a small fixture where `checkout.ts` imports `total` from `index.ts`, which r
 4. Ask which files may be affected by changing prices. Show index one hop away and checkout two hops away, with the path explaining each result. Keep the note under backlinks. Exclude notes and manual links from code impact.
 5. Select either member of the cycle. Highlight both files and show the path back to the start. Traversal must terminate.
 
-**Boundaries.** Impact means reachability through static file dependencies. It cannot establish execution order or prove a function is called. Defer function call graphs, runtime tracing, automatic refactoring, folder grouping, saved named layouts and additional language parsers. Keep the existing 1,000-file and 6,000-automatic-edge caps while measuring performance.
+**Boundaries.** Impact means reachability through static file dependencies. It cannot establish execution order or prove a function is called. Defer function call graphs, runtime tracing, automatic refactoring and additional language parsers. Keep the existing 1,000-file and 6,000-automatic-edge caps while measuring performance.
 
 ## Shared project model
 
@@ -67,7 +69,7 @@ The worker produces a snapshot of the project. The UI combines it with user-auth
 | Symbol | File ID, declaration kind, qualified name and duplicate ordinal. Store declaration range separately. | Derived |
 | Note | Markdown file ID and heading anchor when present. Reuse the file node. | User text, derived links |
 | Task or feature | Persistent UUID, title, status, optional parent and related IDs | User, planned |
-| Drawing | Existing scene and file association. Future attachments may reference a symbol. | User |
+| Drawing | Existing Draw scene or native board attached to a project, file or declaration. | User |
 | Relationship | Directed source, target, kind, origin and list of supporting occurrences | Derived or user |
 | View | Selected ID, expanded IDs, filters, focus depth, pan and zoom. Pinned coordinates remain separate. | Session and existing graph file |
 
@@ -96,7 +98,7 @@ Each row can ship as an independent change with its own tests. Start with M0, th
 
 | Milestone | First usable outcome | Proof |
 |---|---|---|
-| v1.3 · Knowledge | Attach a Markdown note and sketch to a declaration. | Move the project to another computer and follow the backlink. |
+| v1.3 · Knowledge (Phase 2 branch) | Attach a Markdown note and sketch to a declaration. | Move the project to another computer and follow the backlink. |
 | v1.4 · Planning | Link a task to files, notes and blockers. | Change status on a board and see the same status in Graph. |
 | v1.5 · Optional AI | Preview and copy context from selected nodes with source citations. Add local Ollama support after export works. | Exclude secrets and unselected files by default. Verify offline use and require explicit approval before external sharing. |
 | v1.6 · Execution | Trace one JavaScript example, then evaluate Python support. | Compare displayed call order with recorded runtime events. |

@@ -7,7 +7,12 @@ import GraphMap from './GraphMap'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
 import GraphImpact from './GraphImpact'
 import GraphSymbols from './GraphSymbols'
+import Overview from './Overview'
+import Board from './Board'
+import { SketchButton } from './Drawing'
+import { sameAnchor } from '../lib/board.mjs'
 import './ProjectGraph.css'
+import './Workspace.css'
 
 const empty = { nodes: [], links: [] }
 const basename = id => id.split('/').pop()
@@ -43,6 +48,11 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [depth, setDepth] = useState(saved.depth ?? 1000)
   const inspector = useRef(null)
   const [graph, setGraph] = useState(empty)
+  const launchBoard = useRef(saved.launchBoard)
+  const [book, setBook] = useState(null)
+  const [board, setBoard] = useState(null)
+  const [workspaceError, setWorkspaceError] = useState('')
+  const workspace = book?.data || { groups: [], boards: [], layouts: [] }
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState(saved.query ?? '')
@@ -60,8 +70,13 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     let current = true
     setLoading(true)
     setError('')
-    window.api.scanGraph(root).then(data => {
+    Promise.all([
+      window.api.scanGraph(root),
+      window.api.loadWorkspace(root).catch(err => ({ error: err.message })),
+    ]).then(([data, result]) => {
       if (!current) return
+      setBook(result.error ? null : result)
+      setWorkspaceError(result.error || '')
       setGraph(data)
       if (data.nodes.length) setArchitecture(prev => prev.expanded ? prev : { ...prev, expanded: initialFolders(data.nodes) })
       setInspection(key => key && data.links.some(l => edgeId(l) === key) ? key : null)
@@ -74,8 +89,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
 
   // Pick up files exported from another tool while Code Canvas was in the background.
   useEffect(() => {
-    window.addEventListener('focus', onRefresh)
-    return () => window.removeEventListener('focus', onRefresh)
+    const refresh = () => { if (!document.querySelector('dialog[open]')) onRefresh() }
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
   }, [onRefresh])
 
   const degree = useMemo(() => {
@@ -180,7 +196,41 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     setSymbol(matches[0].id)
   }
 
+  async function persist(changes) {
+    if (!book || loading) throw new Error('Workspace unavailable. Refresh the graph and try again.')
+    const result = await window.api.saveWorkspace(root, book.revision, { ...workspace, ...changes })
+    setBook(result)
+  }
+
+  function openBoard(file = null, symbol = null, existing = null) {
+    if (!book || loading) {
+      setError(loading ? 'Wait for the scan to finish.' : 'Refresh to reload the workspace.')
+      return
+    }
+    const target = { file, symbol: symbol ? { name: symbol.name, kind: symbol.kind } : null }
+    setBoard(existing || workspace.boards.find(b => sameAnchor(b,target)) ||
+      { ...target, id: crypto.randomUUID(), items: [] })
+  }
+
+  useEffect(() => {
+    if (!launchBoard.current || loading) return
+    launchBoard.current = false
+    if (book && selection) openBoard(selection)
+    else if (!selection) setError('This file is outside the current scan. Use the project board in Overview.')
+  }, [loading, book, selection])
+
+  function exploreGroup(id) {
+    setBoard(null)
+    setOverview(true)
+    setArchitecture(prev => {
+      const expanded = new Set(prev.expanded)
+      expanded.delete(id)
+      return { ...prev, custom: true, selection: id, pair: null, expanded }
+    })
+  }
+
   const notice = [
+    workspaceError && 'Workspace unavailable. ' + workspaceError,
     error || graph.warning,
     graph.limited && 'Scan limit reached',
     graph.unresolved > 0 && `${graph.unresolved} unresolved relative imports`,
@@ -197,7 +247,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       <div className="graph-heading">
         <div className="graph-switch" role="group" aria-label="Graph view">
           <button aria-pressed={!overview} onClick={() => setOverview(false)}>Files</button>
-          <button aria-pressed={overview} onClick={() => setOverview(true)}>Architecture</button>
+          <button aria-pressed={overview === true} onClick={() => setOverview(true)}>Architecture</button>
+          <button aria-pressed={overview === 'summary'} onClick={() => setOverview('summary')}>Overview</button>
         </div>
         <span>{graph.nodes.length} files · {graph.links.length} links</span>
         <div className="graph-search">
@@ -212,7 +263,16 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         <button onClick={onRefresh} disabled={loading} title="Scan saved files again">↻ Refresh</button>
       </div>
       {notice && <div className="graph-notice" role="status">{notice}</div>}
-      {overview ? <Architecture graph={graph} loading={loading} state={architecture} setState={setArchitecture}
+      {board && <Board initial={board} graph={graph} workspace={workspace} persist={persist}
+        close={() => setBoard(null)} exploreGroup={exploreGroup}
+        navigate={async ({ file, range }) => {
+          if (range) await onJump(file, range, graph.revisions[file])
+          else await onOpen(file)
+          setBoard(null)
+        }} />}
+      {overview === 'summary' ? <Overview graph={graph} loading={loading} boards={workspace.boards}
+        openBoard={openBoard} select={(id, impact) => { select(id, true); setLocal(false); setImpact(impact); setDepth(1000) }} />
+      : overview ? <Architecture workspace={workspace} persist={persist} openBoard={() => openBoard()} graph={graph} loading={loading} state={architecture} setState={setArchitecture}
         inspect={link => { setLocal(false); inspect(link); camera.current = null }}
         selectFile={id => { select(id, true); setLocal(false); setExpanded(!!graph.symbols?.[id]?.length) }} /> : <>
       <div className="graph-body">
@@ -226,7 +286,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             {loading ? 'Mapping files…' : graph.nodes.length ? 'No connected files. Show isolated files to add links.' :
               'No supported files found. Create a code file or Markdown note to get started.'}
           </div>}
-          {showSymbols && <GraphSymbols key={selection} file={selection} graph={graph}
+          {showSymbols && <GraphSymbols workspace={workspace} openBoard={openBoard} key={selection} file={selection} graph={graph}
             active={symbol} onActive={setSymbol} onOpen={onOpen} onNote={onNote} onJump={onJump} onClose={() => setExpanded(false)} />}
         </div>
         {selection && <aside ref={inspector} className="graph-inspector">
@@ -254,6 +314,11 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             {showSymbols ? '▾ Collapse' : '▸ Expand'} symbols · {symbols.length}
           </button>}
           <button className="file-note" onClick={() => onNote(selection)}>+ Add file note</button>
+          <SketchButton file={selection} graph={graph} workspace={workspace} openBoard={openBoard} />
+          <p>{symbols?.length ? symbols.filter(s => s.exported).length + ' exported symbols · ' : ''}
+            {new Set(outgoing.filter(isDependency).map(l => l.target)).size} dependencies · {analysis.consumers.length} potential dependents</p>
+          {workspace.boards.filter(b => b.file === selection && b.symbol && !b.detached).map(b =>
+            <button className="note-anchor" key={b.id} onClick={() => openBoard(selection, b.symbol, b)}>Sketch · {b.symbol.name}</button>)}
           {outgoing.filter(l => l.anchors?.length && graph.symbols[l.target]).map(l => l.anchors.map(name => {
             const unique = graph.symbols[l.target]?.filter(s => s.name === name).length === 1
             return <button className="note-anchor" key={JSON.stringify([l.target, name])} disabled={!unique}

@@ -35,6 +35,7 @@ The editor includes multi-file projects with a file tree, a genuine shell in the
 
 - **Draw on your code.** A transparent [Excalidraw](https://excalidraw.com/) canvas sits over the [Monaco](https://microsoft.github.io/monaco-editor/) editor. One key flips which layer receives input. No license key and no watermark — the drawing engine is MIT.
 - **Multi-file projects.** A real file tree — create files and folders, rename, and delete to the Trash. Tabs, unsaved-change dots, and *Save all / Close all*.
+- **[Project overview and boards](#find-your-way-around-a-project).** Find entry points and cycles, save architecture views, and sketch around live code cards.
 - **Project graph.** Explore dependencies, Markdown notes and manual links. Search, focus on one file, rearrange nodes, and export a PNG.
 - **A real terminal.** The output panel is an [xterm.js](https://xtermjs.org/) terminal backed by your shell ([node-pty](https://github.com/microsoft/node-pty)). **Run** types your command into that shell, and you can type back to answer `input()` prompts — real stdin, not a mock.
 - **Runs many languages** using toolchains already on your `PATH` — Python, Node/JavaScript, Ruby, PHP, Go, C, C++, Rust, and Java. Compiled languages build to a temp binary and run.
@@ -145,13 +146,43 @@ Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Ma
 
 The map uses the system’s reduced-motion preference. With reduced motion on, changes to the layout and zoom take effect immediately.
 
+### Find your way around a project
+
+Open **Graph → Overview**. Start with a possible entry point, then follow its outgoing imports. To see which files a change might affect, pick a file under **Most referenced**. To inspect a dependency loop, choose a file under **Dependency cycles**.
+
+![Project overview using Code Canvas as the example](docs/overview.png)
+
+Possible entry points have outgoing dependencies and no detected importers. A test can qualify. Rankings count distinct importing files. Each cycle group contains files that can all reach one another. The overview uses the current scan of saved files and their local modification times. Scan limits and unresolved imports can affect the results. No API key, network service or language model is needed.
+
+### Organize an architecture view
+
+In **Graph → Architecture → Groups**, choose **New group**. Select files from any folders, give the group a name and save. The green group can expand just like a folder. Each file belongs to at most one custom group. Use **Groups → Use folders only** to return to the directory structure. Neither action moves project files.
+
+![Knowledge graph files in a custom group across several directories](docs/custom-groups.png)
+
+Expand the areas you need, drag nodes into place and adjust zoom. Choose **Layouts**, enter a name and save. Click that name to restore the view or use **Update** to replace it. Layouts share current group membership and save group visibility, expanded folders, pinned positions, camera and display options. Changing the grouping resets the current positions. Save the layout first to keep them.
+
+### Draw a map from the code
+
+Choose **File board** while editing, or **Graph → Files → Sketch file** after selecting a file. To attach a drawing to a unique JavaScript or TypeScript declaration, choose **Expand symbols → Connections & notes → Sketch symbol**. For a project-wide drawing, choose **Graph → Overview → Project board**.
+
+![A board showing ProjectGraph.jsx, its neighbors and a design note](docs/file-board.png)
+
+1. Choose **Map related files** on a blank board. It places the attached file or a project hub beside up to three incoming and three outgoing neighbors. A symbol board uses its containing file for this map.
+2. Add a file, Markdown note or custom group from **+ Code or note**. Green dashed arrows follow code dependencies. Purple dashed arrows follow note references and manual graph links. They update from the latest graph scan when you reopen the board.
+3. Use **Pen**, **Rectangle**, **Ellipse**, **Text** or **Sticky** to explain the design. Drag an **Arrow** between shapes to keep them connected. Solid arrows belong to the drawing. Use **Select** to move or recolor items. Double-click text to edit it. Drag empty space to pan, scroll to zoom and use **Fit board** to see everything.
+4. Choose **Save board** or press `Ctrl+S` / `⌘S`. Saving an empty board removes its drawing. **Export PNG** captures the visible area. Double-click a card to open its file or group. **Open source** returns to the attachment. Navigation saves pending board edits first.
+5. Return through **Overview → Drawing library** or the preview at the file or declaration. **Relink** moves a drawing to an available project, file or declaration slot. Each slot holds one board. If a declaration becomes ambiguous or disappears, its sketch remains in the library.
+
+Groups, layouts and native SVG board data are stored as JSON in `.sketch/workspace.json` with project-relative paths and a 16 MiB limit. Copy this hidden folder with the project. Explorer renames update those paths. After external moves or declaration renames, use **Relink**. Check sketches and notes for private information before sharing the folder. A stale or unreadable workspace blocks saves. Export any unsaved view as a PNG before closing and refreshing. Existing **Draw** overlays still use their original Excalidraw format.
+
 ### Explore architecture and follow an export
 
 Choose **Graph → Architecture**. Folders represent real paths in the project. Larger folders contain more indexed files. Each arrow groups code dependencies from one area to another. Thicker lines indicate more connections. The overview ranks files by the number of distinct files that depend on them.
 
 ![Code Canvas showing the two folders that use its shared layout module](docs/architecture.png)
 
-- Select a folder and choose **Expand folder** to see its contents. Use the minus button for that folder to collapse it. Architecture positions last for the current grouping in this session and leave your pins in **Files** untouched.
+- Select a folder and choose **Expand folder** to see its contents. Use the minus button for that folder to collapse it. Architecture pins are separate from pins in **Files**. Save a layout to keep them across sessions.
 - Select a line to see each file pair and relationship. Choose a pair to inspect its evidence in **Files**. Markdown references and manual connections stay out of the dependency counts.
 - Choose a JavaScript or TypeScript file from a folder, then **Connections & notes** below a declaration. Select an import to jump to the statement. This follows explicit ES module imports and re-exports, including renamed bindings. Wildcard exports, namespace access, dynamic imports, CommonJS and type-only imports are outside this symbol view. A static import does not prove a runtime call.
 
@@ -264,7 +295,7 @@ code-canvas/
 .mode-draw .editor-layer { pointer-events: none; } /* editor is inert */
 ```
 
-**Drawing persistence.** Each project keeps one sidecar file, `<project>/.sketch/drawings.json`, mapping a file path to that file's serialized Excalidraw scene. It's written on a short debounce as you draw, and the `.sketch` folder is hidden from the Explorer. Because the sidecar lives inside the project, drawings are versioned and shared along with the code.
+**Drawing persistence.** The Draw overlay uses `<project>/.sketch/drawings.json`, mapping a file path to that file's serialized Excalidraw scene. It's written on a short debounce as you draw, and the `.sketch` folder is hidden from the Explorer. Because the sidecar lives inside the project, drawings are versioned and shared along with the code.
 
 **Fonts ship with the app.** Excalidraw normally fetches its drawing fonts from a CDN at runtime, which a desktop build must not depend on. `scripts/sync-excalidraw-assets.cjs` copies the fonts and locale bundles out of `node_modules` into the renderer's public folder on every `dev`/`build`, and `window.EXCALIDRAW_ASSET_PATH` points at them — so text renders identically offline.
 

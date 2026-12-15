@@ -610,7 +610,10 @@ export default function App() {
   // Native menu items arrive here as `menu:action` messages.
   useEffect(() => {
     const off = window.api.onMenuAction(action => {
-      if (!switching.current) actionsRef.current[action]?.()
+      if (switching.current) return
+      const dialog = document.querySelector('dialog[open]')
+      if (!dialog) actionsRef.current[action]?.()
+      else if (action === 'save') dialog.querySelector('[data-save-board]')?.click()
     })
     return off
   }, [])
@@ -868,6 +871,15 @@ export default function App() {
             Graph
           </button>
         </div>
+
+        {mode === 'code' && activePath && root &&
+          <button title="Open the drawing board for this file" onClick={() => {
+            const file = activePath.slice(root.replace(/\/$/, '').length + 1)
+            graphView.current = { ...graphView.current, root, overview: false, selection: file,
+              launchBoard: true, expanded: false, symbol: null, local: false, impact: false,
+              inspection: null, query: '', camera: null }
+            setMode('graph')
+          }}>File board</button>}
 
         <div className="run-controls">
           {mode === 'draw' && activePath && (

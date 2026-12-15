@@ -1,14 +1,17 @@
+import { SketchButton } from './Drawing'
 import { useMemo, useState } from 'react'
 import { symbolConnections } from '../lib/symbol-connections.mjs'
 
 const labels = { function: 'Functions', class: 'Classes', value: 'Exported values' }
 
-function Connections({ graph, file, symbol, jump, onNote, onOpen }) {
+function Connections({ workspace, openBoard, graph, file, symbol, jump, onNote, onOpen }) {
   const { imports, notes, unique } = useMemo(() => symbolConnections(graph, file, symbol), [graph, file, symbol])
   return <div className="symbol-detail">
     <small>{file}</small>
     <h3>{symbol.name}</h3>
     <button onClick={() => jump(file, symbol.range)}>Open declaration · Line {symbol.range.startLineNumber} ↗</button>
+    {graph.symbols[file].filter(s => s.name === symbol.name && s.kind === symbol.kind).length === 1 &&
+      <SketchButton graph={graph} file={file} workspace={workspace} symbol={symbol} openBoard={openBoard} />}
     <h4>Imports and re-exports · {imports.length}</h4>
     <p>These links show explicit imports in saved code. Runtime calls may differ.</p>
     {!imports.length && <p>{symbol.exported ? 'No matching imports found.' : 'This declaration is local to the file.'}</p>}
@@ -25,7 +28,7 @@ function Connections({ graph, file, symbol, jump, onNote, onOpen }) {
   </div>
 }
 
-export default function GraphSymbols({ file, graph, onJump, onClose, onNote, onOpen, active, onActive }) {
+export default function GraphSymbols({ workspace, openBoard, file, graph, onJump, onClose, onNote, onOpen, active, onActive }) {
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
   const symbols = graph.symbols[file]
@@ -41,7 +44,7 @@ export default function GraphSymbols({ file, graph, onJump, onClose, onNote, onO
         <button onClick={onClose}>Back to graph</button>
       </div>
       {error && <div className="graph-notice" role="alert">{error}</div>}
-      {selected ? <Connections graph={graph} file={file} symbol={selected} jump={jump} onNote={onNote} onOpen={onOpen} /> :
+      {selected ? <Connections workspace={workspace} openBoard={openBoard} graph={graph} file={file} symbol={selected} jump={jump} onNote={onNote} onOpen={onOpen} /> :
       <div className="symbol-tree">
         <strong>{file}</strong>
         {!visible.length && <p>No matching symbols.</p>}
