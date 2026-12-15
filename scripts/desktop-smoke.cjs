@@ -168,6 +168,37 @@ async function testDesktop() {
     assert.deepEqual(JSON.parse(otherSketches), {})
     console.log('Recent project activation and sketch flush passed.')
     console.log('Switching projects with cancel, failed save, retry and discard passed.')
+
+    for (const [name, text] of Object.entries({
+      'prices.ts': 'export const total = 3',
+      'index.ts': "export { total } from './prices'",
+      'checkout.ts': "import { total } from './index'",
+      'note.md': '[[prices.ts]]',
+      'a.js': "import './b'",
+      'b.js': "import './a'",
+    })) await writeFile(join(other, name), text)
+    await button('Graph').click()
+    await page.getByText('7 files · 5 links').waitFor()
+    await select('prices.ts')
+    await page.getByTitle('Inspect reference from note.md to prices.ts').waitFor()
+    await button('Impact').click()
+    await page.getByText('1 direct · 1 indirect').waitFor()
+    assert.equal(await page.locator('[data-node]').count(), 3)
+    await page.locator('.impact-list').getByText('checkout.ts').click()
+    assert.deepEqual(await page.locator('.impact-trace button').allTextContents(),
+      ['checkout.ts', '→ index.ts', '→ prices.ts'])
+    await page.locator('.impact select').selectOption('1')
+    assert.equal(await page.locator('[data-node]').count(), 2)
+    await select('a.js')
+    await button('Impact').click()
+    await page.locator('.impact-loop').getByText('a.js → b.js → a.js').waitFor()
+    await select('checkout.ts')
+    await page.getByTitle('Inspect import from checkout.ts to index.ts').click()
+    await occurrences.getByText("import { total } from './index'").waitFor()
+    await writeFile(join(other, 'checkout.ts'), '// external change')
+    await occurrences.first().click()
+    await page.getByText(/Source changed on disk. Refresh the graph/).waitFor()
+    console.log('Impact, cycle and stale source checks passed.')
   } finally {
     await app?.close()
     await rm(profile, { recursive: true, force: true, maxRetries: 3 })

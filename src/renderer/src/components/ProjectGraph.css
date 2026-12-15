@@ -198,3 +198,32 @@
 .symbol-grid .symbol-class code { color: #d6b9ff; }
 .symbol-grid .symbol-value code { color: #8adbc6; }
 .symbol-grid small { display: block; color: #b5bdcb; margin-top: 7px; font-size: 11px; }
+
+.graph-actions button { white-space: nowrap; padding-inline: 8px; }
+.impact select { width: 100%; }
+.impact-list { max-height: 38vh; overflow-y: auto; }
+.impact-list button, .impact-trace button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 8px;
+  gap: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.impact-list small { flex: none; color: #a1d8ce; }
+.impact-list button[aria-pressed=true] { background: #30435a; }
+.impact-loop, .impact-trace {
+  padding: 10px;
+  margin: 12px 0;
+  background: #19212e;
+  border-radius: 7px;
+  line-height: 1.55;
+  max-height: 160px;
+  overflow: auto;
+}
+.impact-loop { background: #39282b; color: #ffb4ad; }
+.impact .impact-warning { color: #f4c88d; }

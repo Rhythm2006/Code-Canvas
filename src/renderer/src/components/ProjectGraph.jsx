@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { edgeId, GraphEdges, LinkEvidence } from './GraphEdges'
+import { analyzeImpact, isDependency } from '../lib/impact.mjs'
+import GraphImpact from './GraphImpact'
 import GraphSymbols from './GraphSymbols'
 import './ProjectGraph.css'
 
@@ -49,6 +51,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const saved = viewRef.current.root === root ? viewRef.current : {}
   const [inspection, setInspection] = useState(saved.inspection ?? null)
   const [expanded, setExpanded] = useState(saved.expanded ?? false)
+  const [impact, setImpact] = useState(saved.impact ?? false)
+  const [depth, setDepth] = useState(saved.depth ?? 1000)
   const inspector = useRef(null)
   const [graph, setGraph] = useState(empty)
   const [error, setError] = useState('')
@@ -64,8 +68,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const svg = useRef(null)
   const drag = useRef(null)
   useLayoutEffect(() => {
-    viewRef.current = { root, selection, local, isolated, camera, inspection, expanded, query }
-  }, [root, selection, local, isolated, camera, inspection, expanded, query])
+    viewRef.current = { root, selection, local, isolated, camera, inspection, expanded, impact, depth, query }
+  }, [root, selection, local, isolated, camera, inspection, expanded, impact, depth, query])
 
   useEffect(() => {
     let current = true
@@ -106,7 +110,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   }, [graph.links])
   const incoming = graph.links.filter(l => l.target === selection)
   const outgoing = graph.links.filter(l => l.source === selection)
-  const focus = hover || selection
+  const analysis = useMemo(() => selection && analyzeImpact(selection, graph.links), [selection, graph.links])
+  const showingImpact = impact && !!selection
+  const focus = hover || (showingImpact ? null : selection)
   const neighbors = new Set([focus])
   for (const { source, target } of graph.links) {
     if (source === focus) neighbors.add(target)
@@ -114,8 +120,11 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   }
   const nearby = new Set([selection, ...incoming.map(l => l.source), ...outgoing.map(l => l.target)])
   const focused = selection && local
-  const nodes = graph.nodes.filter(n => focused ? nearby.has(n.id) : isolated || degree.has(n.id) || n.id === selection)
-  const links = focused ? [...incoming, ...outgoing] : graph.links
+  const inScope = id => analysis.distance.get(id) <= depth
+  const nodes = showingImpact ? graph.nodes.filter(n => inScope(n.id)) : graph.nodes.filter(n => focused ? nearby.has(n.id) : isolated || degree.has(n.id) || n.id === selection)
+  const links = showingImpact
+    ? graph.links.filter(l => isDependency(l) && inScope(l.source) && inScope(l.target))
+    : focused ? [...incoming, ...outgoing] : graph.links
   const matches = query.trim() ? graph.nodes.filter(n => n.id.toLowerCase().includes(query.trim().toLowerCase())) : []
   const view = camera || fit(nodes, size)
   const points = new Map(nodes.map(n => [n.id, {
@@ -135,12 +144,13 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
 
   function select(id, reveal = false) {
     setExpanded(false)
+    setImpact(false)
     setInspection(null)
     setSelection(id)
     setHover(null)
     setQuery('')
     setTarget('')
-    if (reveal || local) setCamera(null)
+    if (reveal || local || showingImpact) setCamera(null)
     if (!id) setLocal(false)
   }
 
@@ -195,6 +205,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const notice = [
     error || graph.warning,
     graph.limited && 'Scan limit reached',
+    graph.unresolved > 0 && `${graph.unresolved} unresolved relative imports`,
+    graph.computed > 0 && `${graph.computed} computed imports skipped`,
     graph.skipped > 0 && `${graph.skipped} large or unreadable items skipped`,
     graph.errors > 0 && `${graph.errors} files with syntax errors`,
   ].filter(Boolean).join(' · ')
@@ -220,7 +232,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       {notice && <div className="graph-notice" role="status">{notice}</div>}
       <div className="graph-body">
         <div className="graph-stage">
-          <svg inert={showSymbols ? '' : undefined} ref={svg} width="100%" height="100%" aria-label="Project files and connections"
+          <svg aria-hidden={showSymbols} style={showSymbols ? { visibility: 'hidden' } : undefined} ref={svg} width="100%" height="100%" aria-label="Project files and connections"
             onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={() => { drag.current = null }}
             onWheel={e => {
               const rect = svg.current.getBoundingClientRect()
@@ -235,7 +247,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             {nodes.map(({ id }) => {
               const { x, y, r } = points.get(id)
               const active = id === focus || id === selection
-              const color = colors[category(id)]
+              const color = !showingImpact ? colors[category(id)]
+                : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
+                : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
               const showLabel = active || (focus ? neighbors.has(id) : view.k > 0.56 || nodes.length < 24 ||
                 (degree.get(id) >= 4 && view.k > 0.28))
               const name = basename(id)
@@ -275,8 +289,18 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           <p>{selection}</p>
           <div className="graph-actions">
             <button className="graph-primary" onClick={() => onOpen(selection)}>Open file</button>
-            <button aria-pressed={local} onClick={() => { setLocal(!local); setCamera(null) }}>{local ? 'All files' : 'Focus'}</button>
+            <button aria-pressed={local} onClick={() => { setExpanded(false); setImpact(false); setLocal(!local); setCamera(null) }}>{local ? 'All files' : 'Focus'}</button>
+            <button aria-pressed={impact} onClick={() => {
+              setImpact(!impact)
+              setLocal(false)
+              setExpanded(false)
+              setInspection(null)
+              setCamera(null)
+            }}>Impact</button>
           </div>
+          {showingImpact && <GraphImpact analysis={analysis} graph={graph} depth={depth}
+            onDepth={value => { setDepth(value); setCamera(null) }} onSelect={id => select(id, true)} />}
+          {!showingImpact && <>
           {!!symbols?.length && <button className="graph-expand" aria-expanded={showSymbols}
             onClick={() => setExpanded(!expanded)}>
             {showSymbols ? '▾ Collapse' : '▸ Expand'} symbols · {symbols.length}
@@ -296,15 +320,23 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           <Relations title="Outgoing" links={outgoing} field="target" onSelect={id => select(id, true)} onInspect={inspect} onRemove={l => edit({ ...l, type: 'unlink' })} />
           <Relations title="Backlinks" links={incoming} field="source" onSelect={id => select(id, true)} onInspect={inspect} onRemove={l => edit({ ...l, type: 'unlink' })} />
           {!incoming.length && !outgoing.length && <p>No links yet.</p>}
+          </>}
         </aside>}
       </div>
       <div className="graph-footer">
+        {showingImpact ? <>
+          <span><i style={{ background: '#fafafa' }} />Selected</span>
+          <span><i style={{ background: '#83e0c5' }} />Direct</span>
+          <span><i style={{ background: '#adbcff' }} />Indirect</span>
+          <span><i style={{ background: '#ff9a91' }} />Cycle</span>
+        </> : <>
         {Object.entries(colors).map(([label, color]) =>
           <span key={label}><i style={{ background: color }} />{label}</span>)}
         <span className="graph-manual">Manual</span>
         <span className="graph-tip">Select an arrow to inspect its source</span>
         <label><input type="checkbox" checked={isolated} disabled={!!focused}
           onChange={e => { setIsolated(e.target.checked); setCamera(null) }} /> Isolated files</label>
+        </>}
       </div>
     </div>
   )
