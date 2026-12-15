@@ -131,21 +131,26 @@ Run `npm run checksums` after packaging. The installer and `SHA256SUMS.txt` will
 
 ## Explore a project
 
-![Graph view of Code Canvas showing the imports and backlinks of App.jsx](docs/project-graph.png)
+![Hovering App.jsx in the Code Canvas source graph](docs/project-graph.png)
+
+[Watch the graph settle, highlight connections and zoom](docs/graph-exploration.webp)
 
 Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Mac). The graph reads saved files locally. It refreshes when you enter Graph, return from another app, save, or change the file tree. Use **Refresh** to pick up other changes immediately.
 
+- **Explore by hovering.** Bigger dots have more connections. Hover a file to see its direct neighbors and dim the rest. Zoom at the pointer to reveal more names. Click a line to inspect it. Tab and Enter also work.
 - **Follow dependencies.** An arrow from `main.ts` to `utils.ts` means that `main.ts` references `utils.ts`. Select a file to see **Outgoing** links and **Backlinks**. Backlinks include code, notes and manual links. **Focus** shows just the selected file and its direct neighbors. **Open file** takes you to the editor.
 - **Add a link.** Select a node, choose a destination under **Add connection**, and click **Link**. A dashed line marks the new relationship. Use **×** beside a manual link to remove it. Automatic links follow the source code.
-- **Organize the view.** Drag a node to pin its position, drag the background to pan, and scroll to zoom. **Fit** centers the current view. **Auto layout** clears all pins. Hide **Isolated files** to reduce clutter. Use the search box to locate any indexed path, including hidden nodes.
+- **Organize the view.** Drag a node to pin its position, drag the background to pan, and scroll to zoom. **Fit** centers the current view. The sliders button opens **Graph settings**. Turn on permanent arrows or file-type colors there. **Auto layout** clears all pins. Hide **Isolated files** to reduce clutter. Use the search box to locate any indexed path, including hidden nodes.
 - **Share your map.** **Export graph PNG** captures the current workspace. Manual links and positions live in `.sketch/graph.json` as project-relative paths. They travel with the folder between operating systems. Renames and deletions in the Explorer update those paths. Renaming a file does not rewrite source imports.
+
+The map uses the system’s reduced-motion preference. With reduced motion on, changes to the layout and zoom take effect immediately.
 
 ### Trace a change before editing
 
 ![The highlighted route from checkout.ts through index.ts to prices.ts](docs/impact.png)
 
 1. Find a file such as `prices.ts` and select **Impact**. Choose a depth to see direct and indirect dependents. Click a result to highlight its shortest path back to the selected file. A dependency cycle shows a path back to the start.
-2. Select an arrow with the mouse or press Enter on it. You can also choose the relationship type beside a file in the inspector. For parsed JavaScript and TypeScript connections, each occurrence shows the saved statement and line. Click a statement to select it in the editor.
+2. Select a connection with the mouse or press Enter on it. You can also choose the relationship type beside a file in the inspector. For parsed JavaScript and TypeScript connections, each occurrence shows the saved statement and line. Click a statement to select it in the editor.
 3. Return to **Graph** to resume at the same zoom and selection. Choose **Expand symbols** on a JS or TS file to search its top-level functions, classes and exported values. Pick a name to jump to its declaration. **Back to graph** restores your map.
 
 Impact follows saved code dependencies. Notes and manual links stay in backlinks. Static paths show where to investigate a change and cannot prove that a function runs. Check the scan warnings for incomplete results. Save unsaved edits and refresh before jumping to a changed file. The analysis runs on your machine without an AI account or API key.

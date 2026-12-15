@@ -188,6 +188,12 @@ test('warm scans reuse analysis and layout but always resolve the current file t
   assert.deepEqual(linked.nodes, saved.nodes)
   assert.equal(linked.links.at(-1).kind, 'manual')
   assert.deepEqual(linked.nodes.find(n => n.id === 'cart.ts'), { id: 'cart.ts', x: 12, y: 34 })
+  state.positions['prices.ts'] = { x: 155, y: -85 }
+  const pinned = await refresh()
+  assert.equal(pinned.stats.layoutReused, true)
+  assert.deepEqual(pinned.nodes, linked.nodes.map(n => n.id === 'prices.ts' ? { ...n, x: 155, y: -85 } : n))
+  delete state.positions['prices.ts']
+  assert.equal((await refresh()).stats.layoutReused, false)
   await rename(join(root, 'prices.ts'), join(root, 'cost.ts'))
   const renamed = await refresh()
   assert.equal(renamed.unresolved, 1)
