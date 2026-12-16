@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef } from 'react'
 import { architecture, toggleFolder } from '../lib/architecture.mjs'
+import { useMapLayout } from './useMapLayout'
 import MapTools from './MapTools'
 import GraphMap from './GraphMap'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
@@ -8,25 +9,6 @@ import './Architecture.css'
 const defaultDisplay = { arrows: true, colors: false }
 const noRoute = new Map()
 
-function useArchitectureLayout(data) {
-  const [result, setResult] = useState(null)
-  // A source edit that keeps the same topology needs no new layout.
-  const key = JSON.stringify({
-    paths: [...data.groups.keys()],
-    links: data.links.map(({ source, target }) => ({ source, target })),
-  })
-  useEffect(() => {
-    const request = JSON.parse(key)
-    if (!request.paths.length) return
-    const worker = new Worker(new URL('../lib/architecture.worker.mjs', import.meta.url), { type: 'module' })
-    worker.onmessage = e => { setResult({ ...e.data, key }); worker.terminate() }
-    worker.onerror = () => setResult({ key, error: 'Could not arrange folders. Switch to Files or refresh.' })
-    worker.postMessage(request)
-    return () => worker.terminate()
-  }, [key])
-  return result?.key === key ? result : null
-}
-
 export default function Architecture({ graph, state, setState, inspect, selectFile, loading, workspace, persist, openBoard }) {
   const { expanded = new Set(), selection, pair, positions, options } = state
   const patch = changes => setState(prev => ({ ...prev, ...changes }))
@@ -34,7 +16,7 @@ export default function Architecture({ graph, state, setState, inspect, selectFi
   const custom = state.custom === false ? null : workspace.groups
   const label = id => id === './' ? 'Root files' : workspace.groups.find(g => g.id === id)?.name || id.replace(/\/$/, '')
   const data = useMemo(() => architecture(graph, expanded, custom || []), [graph, expanded, custom])
-  const layout = useArchitectureLayout(data)
+  const layout = useMapLayout(data)
   const group = data.groups.get(selection)
   const inspected = pair && data.links.find(l => l.source === pair.source && l.target === pair.target)
   const panel = useRef(null)

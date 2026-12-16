@@ -1,3 +1,4 @@
+import { validateTasks } from '../shared/tasks.mjs'
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -38,6 +39,7 @@ export function validateWorkspace(data) {
     distinct(data.boards, b => b.id) &&
     distinct(data.boards.filter(b => !b.detached), b => JSON.stringify([b.file,b.symbol?.name,b.symbol?.kind]))
   if (!valid) throw new Error('Invalid workspace data. Check .sketch/workspace.json.')
+  if (data.tasks !== undefined) validateTasks(data.tasks, path)
 }
 
 export async function loadWorkspace(root) {
@@ -64,6 +66,9 @@ export function remapWorkspace(data, source, target) {
   const move = id => matches(id) ? target && target + id.slice(source.length) : id
   return {
     ...data,
+    ...(data.tasks && { tasks: data.tasks.map(t => ({
+      ...t, files: [...new Set(t.files.map(move).filter(Boolean))],
+    })) }),
     groups: data.groups.map(g => ({ ...g, files: g.files.map(move).filter(Boolean) })),
     layouts: data.layouts.map(l => ({ ...l, expanded: l.expanded.map(move).filter(Boolean),
       positions: l.positions.map(([id, p]) => [move(id), p]).filter(([id]) => id) })),

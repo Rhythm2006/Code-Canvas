@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { summarize } from '../lib/summary.mjs'
 import { resolveBoard, boardName } from '../lib/board.mjs'
 
-export default function Overview({ graph, boards, select, openBoard, loading }) {
+export default function Overview({ progress, graph, boards, select, openBoard, loading }) {
   const data = useMemo(() => summarize(graph), [graph])
   const { entries, hubs, cycles, recent, notes } = data
   function file(id, detail, impact = false) {
@@ -29,6 +29,7 @@ export default function Overview({ graph, boards, select, openBoard, loading }) 
       </div>
       <button className="ws-primary" onClick={() => openBoard()}>Project board ↗︎</button>
     </header>
+    {progress}
     {list('Possible entry points', entries, 'These files depend on other files and have no detected importers.',
       id => file(id, data.forward.get(id).size + ' dependencies'))}
     {list('Most referenced', hubs, 'Ranked by distinct files that depend on them. Open to trace impact.',

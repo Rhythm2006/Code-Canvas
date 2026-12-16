@@ -7,6 +7,7 @@ import GraphMap from './GraphMap'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
 import GraphImpact from './GraphImpact'
 import GraphSymbols from './GraphSymbols'
+import Planning, { FileTasks, TaskDialog, TaskProgress, usePlanning } from './Planning'
 import Overview from './Overview'
 import Board from './Board'
 import { SketchButton } from './Drawing'
@@ -202,6 +203,13 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     setBook(result)
   }
 
+  const plan = usePlanning(workspace, graph, persist, !!book && !loading)
+  function revealFile(id) {
+    select(id, true)
+    setLocal(false)
+    inspector.current?.scrollTo(0, 0)
+  }
+
   function openBoard(file = null, symbol = null, existing = null) {
     if (!book || loading) {
       setError(loading ? 'Wait for the scan to finish.' : 'Refresh to reload the workspace.')
@@ -249,6 +257,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           <button aria-pressed={!overview} onClick={() => setOverview(false)}>Files</button>
           <button aria-pressed={overview === true} onClick={() => setOverview(true)}>Architecture</button>
           <button aria-pressed={overview === 'summary'} onClick={() => setOverview('summary')}>Overview</button>
+          <button aria-pressed={overview === 'tasks'} onClick={() => setOverview('tasks')}>Tasks</button>
         </div>
         <span>{graph.nodes.length} files · {graph.links.length} links</span>
         <div className="graph-search">
@@ -270,14 +279,16 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           else await onOpen(file)
           setBoard(null)
         }} />}
-      {overview === 'summary' ? <Overview graph={graph} loading={loading} boards={workspace.boards}
+      <TaskDialog plan={plan} reveal={revealFile} />
+      {overview === 'tasks' ? <Planning plan={plan} reveal={revealFile} />
+      : overview === 'summary' ? <Overview progress={<TaskProgress plan={plan} show={() => setOverview('tasks')} />} graph={graph} loading={loading} boards={workspace.boards}
         openBoard={openBoard} select={(id, impact) => { select(id, true); setLocal(false); setImpact(impact); setDepth(1000) }} />
       : overview ? <Architecture workspace={workspace} persist={persist} openBoard={() => openBoard()} graph={graph} loading={loading} state={architecture} setState={setArchitecture}
         inspect={link => { setLocal(false); inspect(link); camera.current = null }}
         selectFile={id => { select(id, true); setLocal(false); setExpanded(!!graph.symbols?.[id]?.length) }} /> : <>
       <div className="graph-body">
         <div className="graph-stage">
-          <GraphMap nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}
+          <GraphMap fileStates={plan.fileStates} nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}
             filtered={nodes.length !== graph.nodes.length} hidden={showSymbols} loading={loading}
             selection={selection} impact={showingImpact} analysis={analysis} route={route} inspected={inspected}
             onInspect={inspect} onSelect={select} onMove={moveFile} onReset={() => edit({ type: 'layout' })}
@@ -314,6 +325,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             {showSymbols ? '▾ Collapse' : '▸ Expand'} symbols · {symbols.length}
           </button>}
           <button className="file-note" onClick={() => onNote(selection)}>+ Add file note</button>
+          <FileTasks plan={plan} file={selection} />
           <SketchButton file={selection} graph={graph} workspace={workspace} openBoard={openBoard} />
           <p>{symbols?.length ? symbols.filter(s => s.exported).length + ' exported symbols · ' : ''}
             {new Set(outgoing.filter(isDependency).map(l => l.target)).size} dependencies · {analysis.consumers.length} potential dependents</p>

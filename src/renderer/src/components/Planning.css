@@ -1,0 +1,79 @@
+.planning {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+  padding: 16px 20px 20px; background: #19191c; gap: 16px;
+}
+.planning header, .plan-filters, .task-progress, .plan-legend {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+}
+.planning h2 { margin: 0 8px 0 0; font-size: 22px; font-weight: 550; }
+.task-progress { margin-right: auto; font-size: 12px; color: #bdbac9; }
+.task-progress strong { color: #eeeef2; font-weight: 500; }
+.task-progress progress { width: clamp(65px,10vw,165px); height: 6px; border: 0; border-radius: 6px; overflow: hidden; }
+.task-progress progress::-webkit-progress-bar { background: #38383f; }
+.task-progress progress::-webkit-progress-value { background: #78d7b8; }
+.summary-grid .task-progress {
+  grid-column: 1/-1; width: 100%; border: 1px solid #333339; background: #222226;
+  border-radius: 12px; padding: 12px 18px;
+}
+.task-progress button { margin-left: auto; }
+.plan-filters input[type=search] { background: #232327; width: min(225px,35%); cursor: text; }
+.plan-filters button { border: 0; background: transparent; color: #a9a6b4; border-radius: 15px; }
+.planning button[aria-pressed=true] { color: #e2d9ff; background: #393149; }
+.plan-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(204px, 1fr)); gap: 14px;
+  flex: 1; min-height: 0; overflow: auto;
+}
+.plan-lane { min-height: 0; overflow: auto; background: #202023; border-radius: 12px; border: 1px solid #303034; padding: 0 10px 10px; }
+.plan-lane[data-over=true] { border-color: #aa94e6; background: #25232c; }
+.plan-lane header { padding: 12px 5px; position: sticky; top: 0; background: inherit; z-index: 1; }
+.plan-lane header button { margin-left: auto; border: none; font-size: 17px; padding: 1px 6px; color: #bbb8c9; background: transparent; }
+.plan-lane header small { color: #adaaba; }
+.plan-lane > p { text-align: center; font-size: 12px; border: 1px dashed #414146; border-radius: 9px; color: #a5a3ad; padding: 28px 8px; }
+.task-badge { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 550; white-space: nowrap; }
+.task-badge::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.plan-card { background: #2b2b31; border: 1px solid #3a3941; border-radius: 10px; margin-bottom: 10px; padding: 13px; display: grid; gap: 11px; cursor: grab; position: relative; overflow-wrap: anywhere; }
+.plan-card:hover { border-color: #585665; }
+.plan-card .plan-title { background: transparent; padding: 0; font-size: 14px; font-weight: 550; text-align: left; line-height: 1.4; border: none; }
+.plan-card p { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; color: #bdbbc9; line-height: 1.55; white-space: pre-wrap; }
+.plan-card .plan-wait { text-align: left; background: #43322e; color: #ffc5a6; border: none; }
+.plan-files { display: flex; flex-wrap: wrap; gap: 5px; }
+.plan-files button { max-width: 100%; padding: 4px 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #c9c0ef; background: #393544; border: none; }
+.plan-card select { font-size: 11px; padding: 4px; color: #dbd9e4; background: #242429; }
+.plan-card small { font-size: 11px; color: #b8b7c3; }
+.plan-card [data-priority=High] { color: #ffc47e; }
+.plan-complete { position: absolute; top: 15px; bottom: 15px; left: 0; width: 2px; background: #78d7b8; }
+.plan-map { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border-radius: 12px; background: #191919; border: 1px solid #333339; }
+.plan-map .graph-map .graph-edge[data-kind=related] .edge-line { stroke-dasharray: 5 4; marker-end: none; }
+.plan-map .graph-map .graph-world:not(.has-focus) [data-kind=related] .edge-line { opacity: .65; }
+.plan-map .graph-world:not(.has-focus) [data-kind=requires] .edge-line { opacity: .85; stroke: #b19dde; }
+.plan-legend {
+  margin: 0 12px 12px;
+  background: #242428ea; padding: 10px; border-radius: 8px; color: #c3c2cb;
+}
+.file-tasks { margin-top: 10px; }
+.file-tasks h4 { margin: 0; }
+.file-tasks .task-link {
+  display: flex; gap: 9px; flex-wrap: wrap; align-items: center; padding: 9px; width: 100%;
+  background: #29292f; margin: 5px 0; text-align: left; overflow-wrap: anywhere;
+}
+.workspace-dialog:has(.task-form) { width: min(540px,94vw); padding: 0; }
+.workspace-dialog .task-form { margin: 0; padding: 20px 22px 0; }
+.task-form fieldset { min-width: 0; margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 9px; }
+.task-form fieldset > strong { margin-top: 10px; font-size: 12px; }
+.task-form input, .task-form select, .task-form textarea { min-width: 0; max-width: 100%; }
+.task-form textarea { resize: vertical; line-height: 1.5; }
+.task-pick { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.task-relation { flex-wrap: nowrap; }
+.task-relation button:first-child { text-align: left; background: #2b2b32; flex: 1; }
+.task-actions { position: sticky; bottom: 0; background: #222229; padding: 12px 0 20px; border-top: 1px solid #3e3e46; }
+.task-actions p { margin: 0 0 10px; }
+@media (max-width: 1160px) {
+  .project-graph .graph-heading { flex-wrap: wrap; gap: 6px; }
+  .project-graph .graph-search { flex: 1; min-width: 110px; }
+  .planning { padding: 10px; }
+  .plan-grid { gap: 8px; }
+}
+
+.task-suggestions summary { font-size: 12px; color: #bcade5; cursor: pointer; padding-block: 4px; }
+.task-suggestions button { text-align: left; display: block; margin-top: 4px; background: #302e3b; color: #d3c7f7; overflow-wrap: anywhere; max-width: 100%; }
+.plan-lane { scrollbar-width: thin; scrollbar-color: #474750 transparent; }

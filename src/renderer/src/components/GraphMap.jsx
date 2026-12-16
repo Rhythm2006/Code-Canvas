@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { labels, statusColors } from '../../../shared/tasks.mjs'
 import { edgeId } from './GraphEdges'
 import { graphMotion } from '../lib/graph-motion.mjs'
 
@@ -12,10 +13,10 @@ function category(id) {
 
 // Keep native SVG hit targets, titles and keyboard controls. The animation
 // controller updates the transform and path attributes on these same elements.
-function Connections({ links, inspected, route, onInspect }) {
+function Connections({ captions, links, inspected, route, onInspect }) {
   return links.map((link, i) => {
     const { source, target, kind } = link
-    const label = source + ' → ' + target + ' · ' + (link.evidence ? link.evidence.length + ' links' : kind)
+    const label = (captions?.get(source) || source) + ' → ' + (captions?.get(target) || target) + ' · ' + (link.evidence ? link.evidence.length + ' links' : kind)
     return <g key={edgeId(link)} className="graph-edge" data-index={i} data-kind={kind}
       style={link.evidence ? { '--weight': Math.min(4, 1 + Math.log2(link.evidence.length) * .65) } : undefined}
       data-traced={route.get(source) === target || undefined} role="button" tabIndex={0}
@@ -55,19 +56,23 @@ export default function GraphMap(props) {
         </marker>
       </defs>
       <g className="graph-world">
-        <Connections links={props.links} inspected={props.inspected} route={route} onInspect={props.onInspect} />
-        {nodes.map(({ id, label, r, folder, custom }) => {
+        <Connections captions={props.captions} links={props.links} inspected={props.inspected} route={route} onInspect={props.onInspect} />
+        {nodes.map(({ id, label, r, folder, custom, tint, caption }) => {
+          const state = !impact && props.fileStates?.get(id)
+          const name = caption || (custom ? label : id)
           const color = !impact ? options.colors ? colors[category(id)] : '#a5a4ad'
             : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
             : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
-          return <g key={id} data-node={id} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={custom ? label : id} tabIndex={0}
-            aria-pressed={selection === id} data-route={route.has(id) || undefined} style={{ '--dot': color }}
+          return <g key={id} data-node={id} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={name} tabIndex={0}
+            aria-pressed={selection === id} data-route={route.has(id) || undefined} style={{ '--dot': tint || color }}
             onPointerEnter={() => motion.current.hover(id)} onPointerLeave={() => motion.current.hover(null)}
             onFocus={() => motion.current.hover(id)} onBlur={() => motion.current.hover(null)}
             onKeyDown={e => {
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(id) }
             }}>
-            <title>{custom ? label : id}</title>
+            <title>{state ? name + ' · Tasks · ' + labels[state] : name}</title>
+            {state && <circle data-task-status={state} r={r + 7} fill="none" stroke={statusColors[state]}
+              strokeWidth="1.75" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
             <circle r={r} stroke="transparent" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="transparent" />
             <circle className="node-ring" r={r + 4} />
             <circle className="node-dot" r={r} />

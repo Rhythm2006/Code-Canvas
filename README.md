@@ -35,6 +35,7 @@ The editor includes multi-file projects with a file tree, a genuine shell in the
 
 - **Draw on your code.** A transparent [Excalidraw](https://excalidraw.com/) canvas sits over the [Monaco](https://microsoft.github.io/monaco-editor/) editor. One key flips which layer receives input. No license key and no watermark — the drawing engine is MIT.
 - **Multi-file projects.** A real file tree — create files and folders, rename, and delete to the Trash. Tabs, unsaved-change dots, and *Save all / Close all*.
+- **[Task planning](#plan-a-change-with-tasks).** Connect tasks to source files, notes and prerequisites. Follow blockers on a map and track progress in the file graph.
 - **[Project overview and boards](#find-your-way-around-a-project).** Find entry points and cycles, save architecture views, and sketch around live code cards.
 - **Project graph.** Explore dependencies, Markdown notes and manual links. Search, focus on one file, rearrange nodes, and export a PNG.
 - **A real terminal.** The output panel is an [xterm.js](https://xtermjs.org/) terminal backed by your shell ([node-pty](https://github.com/microsoft/node-pty)). **Run** types your command into that shell, and you can type back to answer `input()` prompts — real stdin, not a mock.
@@ -145,6 +146,24 @@ Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Ma
 - **Share your map.** **Export graph PNG** captures the current workspace. Manual links and positions live in `.sketch/graph.json` as project-relative paths. They travel with the folder between operating systems. Renames and deletions in the Explorer update those paths. Renaming a file does not rewrite source imports.
 
 The map uses the system’s reduced-motion preference. With reduced motion on, changes to the layout and zoom take effect immediately.
+
+### Plan a change with tasks
+
+Use **Graph → Tasks** to see the project board. From **Graph → Files**, select a file or a Markdown note and choose **+ Add task** to start with that file already linked.
+
+![Planning work on Code Canvas with linked files and blockers](docs/tasks.png)
+
+1. Give the task a title, priority and optional description. Link files and Markdown notes with the picker. **Related in Graph** suggests up to four neighbours of the linked files. Hover over a suggestion to see the connection. Only the files you choose are added.
+2. Save a second task and choose the first one under **Add prerequisite**. The second card shows **Blocked by** until the first is done. Click a blocker to inspect it. The **Required by** list shows what depends on it.
+3. Drag a card between columns or use its status menu. Cards are sorted by priority. **Ready** shows unblocked tasks in **To do**. Search matches titles, descriptions and paths. The progress bar always counts the full project.
+4. Open **Task map**. Large dots represent tasks. A solid arrow points to a prerequisite and a dashed line connects a file or note. Click a task to edit it or a file to inspect it in **Files**. Drag nodes to rearrange the current view.
+5. In **Files**, a ring shows the linked work with the most urgent state, in order of blocked, in progress, to do and done. Select a file to see every linked task. Code impact counts only source dependencies.
+
+![Task prerequisites and the files involved](docs/task-map.png)
+
+A blocked task can be in progress. It can only move to **Done** after all its prerequisites are complete. To reopen a prerequisite of a completed task, reopen the dependent task first. The app rejects circular prerequisites. Deleting a task removes its prerequisite links and keeps project files intact.
+
+Tasks stay in the project's local `.sketch/workspace.json` alongside boards and layouts. There is no account or automatic online sync. Review descriptions and paths before sharing this file. Explorer renames update links, and Explorer deletions unlink the affected paths. If an external move leaves a file unavailable, remove its link and select the new path. The project supports up to 1,000 tasks and 6,000 planning links within the shared 16 MiB workspace limit.
 
 ### Find your way around a project
 
