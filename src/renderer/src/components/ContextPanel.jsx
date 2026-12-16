@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { allowedPath, excerptFor, maxFiles, maxPrompt } from '../../../shared/context.mjs'
+import { allowedPath, maxFiles, maxPrompt } from '../../../shared/context.mjs'
 import { buildBrief } from '../lib/context.mjs'
+import { indexSource } from '../lib/retrieval.mjs'
+import { checkAnswer } from '../lib/answers.mjs'
 import WorkspaceDialog from './WorkspaceDialog'
 import './ContextPanel.css'
 
@@ -18,11 +20,72 @@ function CitedText({ text, refs, jump, disabled }) {
   })}</pre>
 }
 
+const verdicts = {
+  matched:'Exact source match', unknown:'Unknown', uncited:'No citation',
+  invalid:'Invalid citation', review:'Check claim against source',
+}
+
+function CheckedAnswer({answer,brief,...navigation}) {
+  if (Array.isArray(answer)) {
+    const picks = brief.local.hits.filter(h => answer.includes(h.label))
+    return <>
+      <div className="answer-guide">
+        <strong>{picks.length ? 'Model-selected evidence' : 'Unknown from this selection'}</strong>
+        <p>Ollama selected source IDs. The wording comes from Code Canvas. Check relevance and any runtime conditions.</p>
+        {picks.length > 0 && answer.includes('Unknown') && <p>Part of the question remains unanswered.</p>}
+      </div>
+      <FactList hits={picks} {...navigation} />
+    </>
+  }
+  return <DraftAnswer answer={answer} brief={brief} {...navigation} />
+}
+
+function DraftAnswer({answer,brief,...navigation}) {
+  const { refs } = brief
+  const checks = checkAnswer(answer,refs)
+  const count = checks.filter(c => c.status === 'matched').length
+  return <>
+    <SourceAnswer brief={brief} {...navigation} />
+    <details className="model-review" open={count > 0 && count === checks.length}>
+      <summary>Model response · {count} of {checks.length} lines match cited facts exactly</summary>
+      <p>Review other wording and conclusions yourself. A valid source number alone cannot establish a claim.</p>
+      {checks.map(({line,status},i) => <div className="answer-row" key={i} data-check={status}>
+        <small>{verdicts[status]}</small>
+        <CitedText text={line} refs={refs} {...navigation} />
+      </div>)}
+    </details>
+  </>
+}
+
+function FactList({hits,disabled,jump}) {
+  return hits.map(ref => <button className="answer-fact" key={ref.label} disabled={disabled} onClick={() => jump(ref)}>
+      <code>{ref.claim}</code>
+      <small>[{ref.label}] {ref.file}{ref.range && ' · line ' + ref.range.startLineNumber} ↗</small>
+    </button>)
+}
+
+function SourceAnswer({brief,disabled,jump}) {
+  const { hits,caveat,limited } = brief.local
+  return <>
+    <div className="answer-guide">
+      <strong>{hits.length ? 'From selected files' : 'More evidence needed'}</strong>
+      <p>{caveat}</p>
+    </div>
+    <FactList hits={hits} disabled={disabled} jump={jump} />
+    {limited && <p>Showing the first ten matches.</p>}
+    {!!brief.unmatched.length && <p>No matching lines in {brief.unmatched.join(', ')}.</p>}
+  </>
+}
+
 export default function ContextPanel({ root, graph, ids, setIds, close, onJump, onOpen }) {
   const [filter,setFilter] = useState('')
+  const [grounded,setGrounded] = useState(true)
   const [goal,setGoal] = useState('explain')
   const [question,setQuestion] = useState('')
   const [excerpts,setExcerpts] = useState(new Map())
+  // An open panel must not combine older checked source with a refreshed graph.
+  const openedGraph = useRef(graph)
+  const stale = openedGraph.current !== graph
   const [models,setModels] = useState([])
   const [model,setModel] = useState('')
   const [confirm,setConfirm] = useState(false)
@@ -30,7 +93,7 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
   const [message,setMessage] = useState('')
   const [error,setError] = useState('')
   const [answer,setAnswer] = useState('')
-  const [showAnswer,setShowAnswer] = useState(false)
+  const [tab,setTab] = useState('preview')
   const pending = useRef(null)
   const scroll = useRef(null)
   function cancel() {
@@ -50,14 +113,15 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
   const choices = eligible.filter(id => !ids.includes(id) && id.toLowerCase().includes(filter.trim().toLowerCase()))
     .sort((a,b) => Number(nearby.has(b)) - Number(nearby.has(a)))
   const { brief, warning } = useMemo(() => {
+    if (stale) return { warning:'Graph changed. Reopen AI context to review the latest source.' }
     if (!ids.length) return {}
-    try { return { brief: buildBrief(graph,ids,goal,question,excerpts) } }
+    try { return { brief: buildBrief(graph,ids,goal,question,excerpts,grounded) } }
     catch (err) { return { warning: err.message } }
-  }, [graph,ids,goal,question,excerpts])
+  }, [graph,ids,goal,question,excerpts,stale,grounded])
 
   function reset() {
     setAnswer('')
-    setShowAnswer(false)
+    setTab('preview')
     setConfirm(false)
     setMessage('')
     setError('')
@@ -89,7 +153,7 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
     run('excerpt', async () => {
       const next = new Map(excerpts)
       if (next.has(id)) next.delete(id)
-      else next.set(id,excerptFor(id,await source(id)))
+      else next.set(id,indexSource(id,await source(id)))
       setExcerpts(next)
     })
   }
@@ -101,6 +165,7 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
     })
   }
   function output(kind) {
+    if (!brief || stale || tab !== 'preview') return
     setConfirm(false)
     pending.current = 'checking'
     run(kind, async () => {
@@ -119,10 +184,10 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
       } else {
         pending.current = 'sent'
         try {
-          const result = await window.api.askLocal(root,{ model, prompt:brief.prompt, approved:true })
+          const result = await window.api.askLocal(root,{ model, prompt:brief.prompt, choices:brief.choices, approved:true })
           if (!pending.current) return
           setAnswer(result)
-          setShowAnswer(true)
+          setTab('answer')
           scroll.current?.scrollTo(0,0)
         } finally { pending.current = null }
       }
@@ -139,7 +204,11 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
       setModel(names[0])
     })
   }
-  const off = !!busy || confirm
+  const off = !!busy || confirm || stale
+  function chooseTab(name) {
+    setTab(name)
+    scroll.current?.scrollTo(0,0)
+  }
   return <WorkspaceDialog title="AI context" close={() => confirm ? setConfirm(false) : close()}>
     <div className="context-panel">
       <header><h3>AI context</h3><span>Saved files only · No automatic sharing</span>
@@ -178,16 +247,20 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
               onChange={e => { reset(); setQuestion(e.target.value) }} />
           </div>
           <div className="context-row context-tabs">
-            <button aria-pressed={!showAnswer} disabled={off} onClick={() => setShowAnswer(false)}>Preview</button>
-            {answer && <button aria-pressed={showAnswer} disabled={off} onClick={() => setShowAnswer(true)}>Answer</button>}
-            {brief && <small>{showAnswer ? 'AI output · Check citations' : brief.prompt.length + ' / ' + maxPrompt + ' characters'}</small>}
+            <button aria-pressed={tab === 'preview'} disabled={off} onClick={() => chooseTab('preview')}>Preview</button>
+            <button aria-pressed={tab === 'source'} disabled={off || !brief} onClick={() => chooseTab('source')}>Source answer</button>
+            {answer && <button aria-pressed={tab === 'answer'} disabled={off} onClick={() => chooseTab('answer')}>Answer</button>}
+            {brief && <small>{tab === 'preview' ? brief.prompt.length + ' / ' + maxPrompt + ' characters'
+              : tab === 'source' ? 'Local · No model' : 'Ollama · Check citations'}</small>}
           </div>
           <div className="context-scroll" ref={scroll}>
             {brief ? <>
-              {!showAnswer && <div className="context-facts">
+              {tab === 'preview' && <div className="context-facts">
                 {brief.links.length} {brief.links.length === 1 ? 'link' : 'links'} · {brief.routes.length} potential {brief.routes.length === 1 ? 'dependent' : 'dependents'} of the focus file · {excerpts.size} {excerpts.size === 1 ? 'excerpt' : 'excerpts'}
               </div>}
-              <CitedText text={showAnswer ? answer : brief.prompt} refs={brief.refs} jump={jump} disabled={off} />
+              {tab === 'answer' ? <CheckedAnswer answer={answer} brief={brief} jump={jump} disabled={off} />
+                : tab === 'source' ? <SourceAnswer brief={brief} jump={jump} disabled={off} />
+                : <CitedText text={brief.prompt} refs={brief.refs} jump={jump} disabled={off} />}
             </> : warning ? <div role="alert">{warning}</div> :
               <div className="context-empty"><h3>Choose files to explore together</h3>
                 <p>Add a file on the left. Its neighbours will move to the top of the list. Select the ones you want to include.</p>
@@ -195,25 +268,31 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
               </div>}
           </div>
           <footer>
-            {error && <div role="alert">{error}</div>}
+            {error && <div role="alert">{error}{/timed out/i.test(error) && ' Try fewer excerpts, a smaller model or Source answer.'}</div>}
             {message && <div role="status">{message}</div>}
-            {busy === 'ask' ? <div className="context-row">Waiting for {model}…
+            {stale ? null : busy === 'ask' ? <div className="context-row">Waiting for {model} · 2 minute limit…
               <button onClick={cancel}>Stop</button></div>
             : confirm ? <>
               <p>Send the displayed preview to <strong>{model}</strong> at 127.0.0.1:11434? Only continue if you trust this local service. Check for private details first.</p>
               <div className="context-row"><button onClick={() => setConfirm(false)}>Cancel</button>
                 <button className="ws-primary" onClick={() => output('ask')}>Send preview</button></div>
             </> : <>
-              <small>Review before sharing. Filters can miss secrets. Excerpts include up to 30 saved lines per file.</small>
+              {goal === 'explain' && question.trim() && <label className="evidence-option">
+                <input type="checkbox" checked={grounded} disabled={off}
+                  onChange={e => { reset(); setGrounded(e.target.checked) }} />
+                Limit Ollama to cited facts or Unknown
+              </label>}
+              {brief?.choices?.length === 0 && <div>No matching facts yet. Enable an excerpt or refine your question.</div>}
+              <small>Review before sharing. Filters can miss secrets. Excerpts follow your question, up to 30 lines per file.</small>
               <div className="context-actions">
-                <button className="ws-primary" disabled={!brief || off || showAnswer} onClick={() => output('copy')}>Copy preview</button>
-                <button disabled={!brief || off || showAnswer} onClick={() => output('save')}>Save Markdown</button>
+                <button className="ws-primary" disabled={!brief || off || tab !== 'preview'} onClick={() => output('copy')}>Copy preview</button>
+                <button disabled={!brief || off || tab !== 'preview'} onClick={() => output('save')}>Save Markdown</button>
                 <button disabled={off} onClick={discover}>{busy === 'models' ? 'Checking…' : models.length ? 'Refresh models' : 'Find Ollama models'}</button>
                 {!!models.length && <>
                   <select aria-label="Ollama model" disabled={off} value={model} onChange={e => { reset(); setModel(e.target.value) }}>
                     {models.map(name => <option key={name}>{name}</option>)}
                   </select>
-                  <button disabled={!brief || off || showAnswer} onClick={() => setConfirm(true)}>Ask Ollama</button>
+                  <button disabled={!brief || off || tab !== 'preview' || brief.choices?.length === 0} onClick={() => setConfirm(true)}>Ask Ollama</button>
                 </>}
               </div>
             </>}

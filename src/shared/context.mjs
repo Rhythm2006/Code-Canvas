@@ -20,9 +20,13 @@ export function allowedPath(id) {
     !/\.(?:pem|crt|p12|key|pfx|jks|env|kdbx|der)(?:\.|$)/i.test(id)
 }
 
-export function excerptFor(id, text) {
+export function checkSource(id, text) {
   if (!allowedPath(id) || typeof text !== 'string' || unsafeText(text))
     throw new Error('Excerpt excluded. The file may contain sensitive data.')
+}
+
+export function excerptFor(id, text) {
+  checkSource(id,text)
   const lines = text.split(/\r\n|[\r\n\u2028\u2029]/)
   const selected = []
   let size = 0

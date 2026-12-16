@@ -48,15 +48,30 @@ export async function installedModels(call = localRequest) {
     !/cloud/i.test(m.name) && !remote(m) && m.size > 0).map(m => m.name)
 }
 
-export async function askLocal({ model, prompt, approved }, signal, call = localRequest) {
+export async function askLocal({ model, prompt, approved, choices }, signal, call = localRequest) {
   if (approved !== true) throw new Error('Confirm the preview before sending.')
   assertPrompt(prompt)
+  // The structured response carries IDs only. No additional source text can
+  // enter the request through the schema. Never fall back to free text.
+  if (choices !== undefined && (!Array.isArray(choices) || !choices.length || choices.length > 10 ||
+      choices.some(id => typeof id !== 'string' || !/^S[1-9]\d{0,2}$/.test(id) || !prompt.includes('['+id+']'))))
+    throw new Error('Invalid evidence selection.')
   if (!(await installedModels(call)).includes(model)) throw new Error('Choose an installed local model.')
   const info = await call('/api/show', { model }, signal)
   if (!info || remote(info) || !info.details?.format) throw new Error('Could not verify a local model.')
   const result = await call('/api/generate', {
-    model, prompt, stream: false, think: false, options: { temperature: 0.2, num_predict: 900 },
+    model, prompt, stream: false, think: false,
+    ...(choices && { format:{type:'array',minItems:1,maxItems:5,items:{type:'string',enum:['Unknown',...choices]}} }),
+    options: { temperature: 0, num_predict: choices ? 64 : 240, num_ctx: prompt.length > 8000 ? 8192 : 4096 },
   }, signal)
   if (typeof result?.response !== 'string' || !result.response.trim()) throw new Error('The model returned no answer.')
+  if (choices) {
+    let ids
+    try { ids = JSON.parse(result.response) } catch { /* Rejected below. */ }
+    if (!Array.isArray(ids) || !ids.length || ids.length > 5 ||
+        ids.some(id => id !== 'Unknown' && !choices.includes(id)))
+      throw new Error('The model returned unsupported evidence. Use Source answer to inspect the selection.')
+    return [...new Set(ids)]
+  }
   return result.response.trim().slice(0,24000)
 }
