@@ -3,6 +3,8 @@ import { edgeId, LinkEvidence } from './GraphEdges'
 import { analyzeImpact, isDependency } from '../lib/impact.mjs'
 import { initialFolders } from '../lib/architecture.mjs'
 import Architecture from './Architecture'
+import ContextPanel from './ContextPanel'
+import { allowedPath, maxFiles } from '../../../shared/context.mjs'
 import GraphMap from './GraphMap'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
 import GraphImpact from './GraphImpact'
@@ -39,6 +41,8 @@ function Relations({ title, links, field, onSelect, onInspect, onRemove }) {
 
 export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef, onJump, onNote }) {
   const saved = viewRef.current.root === root ? viewRef.current : {}
+  const [contextOpen, setContextOpen] = useState(false)
+  const [contextIds, setContextIds] = useState(saved.contextIds ?? [])
   const [overview, setOverview] = useState(saved.overview ?? false)
   const [architecture, setArchitecture] = useState(saved.architecture ?? { positions: new Map() })
   const [inspection, setInspection] = useState(saved.inspection ?? null)
@@ -64,8 +68,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [options, setOptions] = useState(saved.options ?? { colors: false, arrows: false })
   const camera = useRef(saved.camera?.current ?? null)
   useLayoutEffect(() => {
-    viewRef.current = { root, selection, local, isolated, camera, options, overview, architecture, inspection, expanded, symbol, impact, depth, trace, query }
-  }, [root, selection, local, isolated, camera, options, overview, architecture, inspection, expanded, symbol, impact, depth, trace, query])
+    viewRef.current = { root, contextIds, selection, local, isolated, camera, options, overview, architecture, inspection, expanded, symbol, impact, depth, trace, query }
+  }, [root, contextIds, selection, local, isolated, camera, options, overview, architecture, inspection, expanded, symbol, impact, depth, trace, query])
 
   useEffect(() => {
     let current = true
@@ -79,6 +83,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       setBook(result.error ? null : result)
       setWorkspaceError(result.error || '')
       setGraph(data)
+      const available = new Set(data.nodes.map(n => n.id))
+      setContextIds(prev => prev.filter(id => available.has(id) && allowedPath(id)))
       if (data.nodes.length) setArchitecture(prev => prev.expanded ? prev : { ...prev, expanded: initialFolders(data.nodes) })
       setInspection(key => key && data.links.some(l => edgeId(l) === key) ? key : null)
       setTarget('')
@@ -269,9 +275,12 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             {matches.map(n => <button key={n.id} onClick={() => select(n.id, true)}>{n.id}</button>)}
           </div>}
         </div>
+        <button disabled={loading} onClick={() => setContextOpen(true)}>AI context{contextIds.length ? ' · ' + contextIds.length : ''}</button>
         <button onClick={onRefresh} disabled={loading} title="Scan saved files again">↻ Refresh</button>
       </div>
       {notice && <div className="graph-notice" role="status">{notice}</div>}
+      {contextOpen && <ContextPanel root={root} graph={graph} ids={contextIds} setIds={setContextIds}
+        close={() => setContextOpen(false)} onJump={onJump} onOpen={onOpen} />}
       {board && <Board initial={board} graph={graph} workspace={workspace} persist={persist}
         close={() => setBoard(null)} exploreGroup={exploreGroup}
         navigate={async ({ file, range }) => {
@@ -317,6 +326,11 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
               camera.current = null
             }}>Impact</button>
           </div>
+          {allowedPath(selection) && <button className="file-note" aria-pressed={contextIds.includes(selection)}
+            disabled={loading || (!contextIds.includes(selection) && contextIds.length >= maxFiles)}
+            onClick={() => setContextIds(prev => prev.includes(selection) ? prev.filter(id => id !== selection) : [...prev, selection])}>
+            {contextIds.includes(selection) ? '✓ In AI context · Remove' : '+ Add to AI context'}
+          </button>}
           {showingImpact && <GraphImpact path={path} onTrace={setTrace} analysis={analysis} graph={graph} depth={depth}
             onDepth={value => { setDepth(value); camera.current = null }} onSelect={id => select(id, true)} />}
           {!showingImpact && <>

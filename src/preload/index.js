@@ -7,6 +7,10 @@ const api = {
   setProjectRoot: (dir) => ipcRenderer.invoke('project:setRoot', dir),
   getProjectRoot: () => ipcRenderer.invoke('project:root'),
 
+  copyContext: (root, text) => ipcRenderer.invoke('context:copy', root, text),
+  localModels: root => ipcRenderer.invoke('context:models', root),
+  askLocal: (root, options) => ipcRenderer.invoke('context:ask', root, options),
+  cancelLocal: () => ipcRenderer.invoke('context:cancel'),
   loadWorkspace: root => ipcRenderer.invoke('workspace:load', root),
   saveWorkspace: (root, revision, data) => ipcRenderer.invoke('workspace:save', root, revision, data),
   createNote: (root, note) => ipcRenderer.invoke('graph:createNote', root, note),

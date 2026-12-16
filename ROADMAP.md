@@ -4,6 +4,12 @@
 
 This is a proposal for the Windows and Apple silicon feature branch. [PLAN.md](PLAN.md) records the original editor plan. The audit below covers [b04bd8a](https://github.com/Rhythm2006/Code-Canvas/tree/b04bd8ad1e4954e94ab0f29faee5b8d3c6be18cf). The package still reports 1.0.0. Version numbers below describe planned milestones.
 
+## Phase 4 implementation
+
+[AI context](README.md#prepare-ai-context-from-a-selection) builds a cited brief from a selection of graph files. The offline workflow includes clipboard and Markdown export. A separate opt-in Ollama request sends the preview after confirmation.
+
+[Context tests](test/context.test.mjs) cover selection boundaries, sensitive inputs, citations, model checks and the loopback HTTP client. The desktop test checks the reviewed export, source navigation and stale-file handling. Automated tests use simulated responses and do not evaluate model accuracy.
+
 ## Phase 3 implementation
 
 [Planning](README.md#plan-a-change-with-tasks) adds a local task board, prerequisite map, progress summary and task status in the file graph. [Planning tests](test/tasks.test.mjs) cover dependency rules, path changes, suggestions and the separation of planning from source analysis. The desktop test edits a linked task, follows it back to a file and checks persistence across views.
@@ -12,7 +18,7 @@ This is a proposal for the Windows and Apple silicon feature branch. [PLAN.md](P
 
 The [Phase 2 walkthrough](README.md#find-your-way-around-a-project) covers the project overview, architecture groups, saved layouts, import evidence, Markdown links and drawing attachments. Boards use an independent SVG surface with movable cards and connections derived from the local scan. Draw overlays keep their original format.
 
-[Workspace tests](test/workspace.test.mjs) cover portability, stale writes, recovery, grouping, cycle detection and board geometry. The [desktop workflow](scripts/desktop-smoke.cjs) checks navigation and saved state against a temporary project. Optional AI integrations remain a later milestone.
+[Workspace tests](test/workspace.test.mjs) cover portability, stale writes, recovery, grouping, cycle detection and board geometry. The [desktop workflow](scripts/desktop-smoke.cjs) checks navigation and saved state against a temporary project.
 
 ## Phase 1 implementation
 
@@ -104,7 +110,7 @@ Each row can ship as an independent change with its own tests. Start with M0, th
 |---|---|---|
 | v1.3 · Knowledge (Phase 2 branch) | Attach a Markdown note and sketch to a declaration. | Move the project to another computer and follow the backlink. |
 | v1.4 · Planning (Phase 3 branch) | Link a task to files, notes and blockers. | Change status on a board and see the same status in Graph. |
-| v1.5 · Optional AI | Preview and copy context from selected nodes with source citations. Add local Ollama support after export works. | Exclude secrets and unselected files by default. Verify offline use and require explicit approval before external sharing. |
+| v1.5 · Optional AI (Phase 4 branch) | Preview and copy context from selected nodes with source citations. Add local Ollama support after export works. | Exclude secrets and unselected files by default. Verify offline use and require explicit approval before external sharing. |
 | v1.6 · Execution | Trace one JavaScript example, then evaluate Python support. | Compare displayed call order with recorded runtime events. |
 | v1.7 · Project memory | Resume a feature with recent commits, notes and open tasks. | Reopen a project offline and trace each summary item to its source. |
 

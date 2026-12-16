@@ -1,6 +1,6 @@
 import { readFile, readdir, lstat } from 'node:fs/promises'
 import { posix, join } from 'node:path'
-import { analyzeScript, isScript } from './script-analysis.mjs'
+import { analyzeScript, isScript, revisionOf } from './script-analysis.mjs'
 import { layout } from '../shared/layout.mjs'
 import { IGNORED } from './ignored.mjs'
 
@@ -151,7 +151,7 @@ export async function buildGraph(root, state, cache = {}) {
           stats.parses++
           entry = { stamp, analysis: analyzeScript(source, text) }
         } else {
-          entry = { stamp, text }
+          entry = { stamp, text, revision: revisionOf(text) }
         }
       }
       // Don't retain unbounded symbol or occurrence lists beyond scan limits.
@@ -187,6 +187,7 @@ export async function buildGraph(root, state, cache = {}) {
           else link(target, ref.kind, ref.range)
         }
       } else {
+        revisions[source] = entry.revision
         references(source, entry.text, find, uniqueName, link)
       }
     } catch (err) {

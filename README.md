@@ -35,6 +35,7 @@ The editor includes multi-file projects with a file tree, a genuine shell in the
 
 - **Draw on your code.** A transparent [Excalidraw](https://excalidraw.com/) canvas sits over the [Monaco](https://microsoft.github.io/monaco-editor/) editor. One key flips which layer receives input. No license key and no watermark — the drawing engine is MIT.
 - **Multi-file projects.** A real file tree — create files and folders, rename, and delete to the Trash. Tabs, unsaved-change dots, and *Save all / Close all*.
+- **[AI context](#prepare-ai-context-from-a-selection).** Preview a selection with source citations, copy it or ask a local Ollama model.
 - **[Task planning](#plan-a-change-with-tasks).** Connect tasks to source files, notes and prerequisites. Follow blockers on a map and track progress in the file graph.
 - **[Project overview and boards](#find-your-way-around-a-project).** Find entry points and cycles, save architecture views, and sketch around live code cards.
 - **Project graph.** Explore dependencies, Markdown notes and manual links. Search, focus on one file, rearrange nodes, and export a PNG.
@@ -146,6 +147,24 @@ Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Ma
 - **Share your map.** **Export graph PNG** captures the current workspace. Manual links and positions live in `.sketch/graph.json` as project-relative paths. They travel with the folder between operating systems. Renames and deletions in the Explorer update those paths. Renaming a file does not rewrite source imports.
 
 The map uses the system’s reduced-motion preference. With reduced motion on, changes to the layout and zoom take effect immediately.
+
+### Prepare AI context from a selection
+
+Open **Graph → AI context**. This preview works offline without a model, account or API key. It uses saved files, so save any edits and refresh the graph first.
+
+![A preview tracing a proposed change through three selected files](docs/ai-context.png)
+
+1. Add up to 12 files or Markdown notes. You can also select a file in **Graph → Files** and choose **+ Add to AI context**. Linked neighbours appear first in the picker. Only the files you select enter the preview.
+2. Choose **Explain connections**, **Review a change** or **Plan tests** and optionally type a question. The first file is the focus. Use **Focus here** to change it.
+3. Read the preview. For example, if a cart imports a rate from an API that re-exports it from a tax module, select all three files and focus on the tax module. The preview traces the cart through the API to the tax module. Leaving the API out also removes that path. Manual and Markdown links stay separate from code impact.
+4. Click a bracketed source number to open its file or jump to a verified line when available. Following a citation closes the panel. The file selection survives the trip to the editor. Questions, optional excerpts and answers last only while the panel is open.
+5. **Copy preview** puts the displayed text on the system clipboard. **Save Markdown** opens a local save dialog. These actions work without Ollama. Review the text before copying it, saving it in a shared folder or pasting it into any other service.
+
+**What the preview includes.** It starts with relative paths, declaration names, line numbers and links within your selection. It omits task descriptions, drawings and source bodies by default. For files with a saved content hash, **Excerpt** adds up to the first 30 lines within a 2,400-character budget. An excerpt can contain references to other files. Built-in filters exclude common sensitive paths and reject suspected credentials, but they can miss private data. Check the preview yourself. There is a 16,000-character limit, with up to eight declarations per file and 36 listed connections.
+
+**Optional local answers.** Install [Ollama](https://ollama.com/) separately and download a local text model that fits your computer. Start Ollama, then click **Find Ollama models**. Discovery requests the installed model list without sending project text. Choose a model, click **Ask Ollama**, review the preview and choose **Send preview**. Use **Stop** to cancel. A request times out after two minutes.
+
+Code Canvas connects only to the service listening at `127.0.0.1:11434`. It rejects redirects and models identified as remote. Use a trusted local installation and disable cloud features in Ollama if you require offline operation. The app cannot control what another process does with received data. Answers appear as plain text. Only references that match a source number in the preview are clickable. Verify each claim before acting on it.
 
 ### Plan a change with tasks
 

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, dialog, shell } from 'electron'
+import { app, clipboard, BrowserWindow, Menu, ipcMain, dialog, shell } from 'electron'
 import { join, dirname, extname, isAbsolute, relative, resolve, basename } from 'node:path'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile, readdir, mkdir, stat, realpath } from 'node:fs/promises'
@@ -6,6 +6,8 @@ import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync, cop
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import pty from 'node-pty'
+import { installedModels, askLocal } from './ollama.mjs'
+import { assertPrompt } from '../shared/context.mjs'
 import { createNote } from './notes.mjs'
 import { loadWorkspace, saveWorkspace, changeWorkspace, remapWorkspace } from './workspace.mjs'
 import graphWorker from './graph-worker.mjs?nodeWorker'
@@ -299,6 +301,7 @@ ipcMain.handle('project:setRoot', async (_e, dir) => {
     return null
   }
   stopScanner()
+  modelRequest?.controller.abort()
   projectRoot = resolve(dir)
   return { root: uiPath(projectRoot), name: basename(projectRoot) || uiPath(projectRoot) }
 })
@@ -373,6 +376,40 @@ ipcMain.handle('graph:source', async (_event, root, id, revision) => {
   const text = await readFile(file, 'utf8')
   if (projectRoot !== dir || createHash('sha256').update(text).digest('hex') !== revision) return null
   return text
+})
+
+let modelRequest
+function checkProject(root) {
+  if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
+}
+ipcMain.handle('context:copy', (_event, root, text) => {
+  checkProject(root)
+  assertPrompt(text)
+  clipboard.writeText(text)
+})
+ipcMain.handle('context:models', (_event, root) => {
+  checkProject(root)
+  return installedModels()
+})
+ipcMain.handle('context:cancel', event => {
+  if (modelRequest?.sender === event.sender) modelRequest.controller.abort()
+})
+ipcMain.handle('context:ask', async (event, root, options) => {
+  checkProject(root)
+  if (modelRequest) throw new Error('Another local request is running.')
+  const controller = new AbortController()
+  modelRequest = { controller, sender: event.sender }
+  const stop = () => controller.abort()
+  event.sender.once('destroyed', stop)
+  try {
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)])
+    const answer = await askLocal(options, signal)
+    checkProject(root)
+    return answer
+  } finally {
+    event.sender.removeListener('destroyed', stop)
+    modelRequest = null
+  }
 })
 
 ipcMain.handle('workspace:load', (_event, root) => {
