@@ -94,10 +94,13 @@ export function analyzeScript(id, text) {
       return
     }
     const specifier = literal.value
-    if (!/^\.{1,2}(\/|$)/.test(specifier)) return
     // Only explicit value bindings establish a symbol connection. An import
     // of a namespace or an execution-only import is still a file edge.
     const location = range(node)
+    if (node.type === 'ImportExpression') location.dynamic = true
+    if (node.importKind === 'type' || node.exportKind === 'type' ||
+        (node.specifiers?.length && node.specifiers.every(s => s.importKind === 'type' || s.exportKind === 'type')))
+      location.typeOnly = true
     const bindings = []
     if (node.importKind !== 'type' && node.exportKind !== 'type') {
       for (const s of node.specifiers || []) {
@@ -120,8 +123,8 @@ export function analyzeScript(id, text) {
       if (node.source) record(node, node.source, 're-export')
     } else if (node.type === 'CallExpression' && node.callee.name === 'require') {
       record(node, node.arguments[0], 'require')
-    } else if (node.type === 'TSExternalModuleReference') {
-      record(node, node.expression, 'require')
+    } else if (node.type === 'TSImportEqualsDeclaration' && node.moduleReference.type === 'TSExternalModuleReference') {
+      record(node, node.moduleReference.expression, 'require')
     }
     for (const child of Object.values(node)) {
       if (Array.isArray(child)) {

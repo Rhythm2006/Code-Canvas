@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { edgeId, LinkEvidence } from './GraphEdges'
+import { edgeId, edgeLabel, LinkEvidence } from './GraphEdges'
 import { analyzeImpact, isDependency } from '../lib/impact.mjs'
 import { initialFolders } from '../lib/architecture.mjs'
 import Architecture from './Architecture'
@@ -28,9 +28,9 @@ function Relations({ title, links, field, onSelect, onInspect, onRemove }) {
         <button title={link[field]} onClick={() => onSelect(link[field])}>
           <span>{basename(link[field])}</span>
         </button>
-        <button className="graph-explain" title={`Inspect ${link.kind} from ${link.source} to ${link.target}`}
+        <button className="graph-explain" title={`Inspect ${edgeLabel(link)} from ${link.source} to ${link.target}`}
           onClick={() => onInspect(link)}>
-          <small>{link.kind}{link.occurrences?.length ? ' · ' + link.occurrences.length : ''}</small>
+          <small>{edgeLabel(link)}{link.occurrences?.length ? ' · ' + link.occurrences.length : ''}</small>
         </button>
         {link.kind === 'manual' &&
           <button title="Remove manual link" onClick={() => onRemove(link)}>×</button>}
@@ -247,7 +247,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     workspaceError && 'Workspace unavailable. ' + workspaceError,
     error || graph.warning,
     graph.limited && 'Scan limit reached',
-    graph.unresolved > 0 && `${graph.unresolved} unresolved relative imports`,
+    graph.unresolved > 0 && `${graph.unresolved} unresolved local imports`,
+    graph.configIssues?.length > 0 && `${graph.configIssues.length} incomplete configurations`,
     graph.computed > 0 && `${graph.computed} computed imports skipped`,
     graph.skipped > 0 && `${graph.skipped} large or unreadable items skipped`,
     graph.errors > 0 && `${graph.errors} files with syntax errors`,
@@ -278,7 +279,20 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         <button disabled={loading} onClick={() => setContextOpen(true)}>AI context{contextIds.length ? ' · ' + contextIds.length : ''}</button>
         <button onClick={onRefresh} disabled={loading} title="Scan saved files again">↻ Refresh</button>
       </div>
-      {notice && <div className="graph-notice" role="status">{notice}</div>}
+      {notice && (graph.missingImports?.length || graph.configIssues?.length
+        ? <details className="graph-notice scan-details" key={version}>
+          <summary>{notice} · Inspect</summary>
+          {graph.configIssues.map(file => <button key={file} onClick={() => onOpen(file)}>
+            {file} · Check configuration or inherited settings ↗
+          </button>)}
+          {graph.missingImports.map(({ source, range, specifier, via },i) => (
+            <button key={i} onClick={() => onJump(source, range, graph.revisions[source]).catch(err => setError(err.message))}>
+              {source}:{range.startLineNumber} · {specifier} ({via}) ↗
+            </button>
+          ))}
+          {graph.unresolved > graph.missingImports.length && <p>Showing the first {graph.missingImports.length} unresolved imports.</p>}
+        </details>
+        : <div className="graph-notice" role="status">{notice}</div>)}
       {contextOpen && <ContextPanel root={root} graph={graph} ids={contextIds} setIds={setContextIds}
         close={() => setContextOpen(false)} onJump={onJump} onOpen={onOpen} />}
       {board && <Board initial={board} graph={graph} workspace={workspace} persist={persist}
@@ -364,6 +378,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             </select>
             <button disabled={!target} onClick={() => edit({ type: 'link', source: selection, target })}>Link</button>
           </div>
+          {[...outgoing, ...incoming].some(l => l.typeOnly) &&
+            <p>Dotted links carry types only. Impact excludes these links.</p>}
           <Relations title="Outgoing" links={outgoing} field="target" onSelect={id => select(id, true)} onInspect={inspect} onRemove={l => edit({ ...l, type: 'unlink' })} />
           <Relations title="Backlinks" links={incoming} field="source" onSelect={id => select(id, true)} onInspect={inspect} onRemove={l => edit({ ...l, type: 'unlink' })} />
           {!incoming.length && !outgoing.length && <p>No links yet.</p>}

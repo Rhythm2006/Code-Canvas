@@ -205,3 +205,115 @@ test('warm scans reuse analysis and layout but always resolve the current file t
   assert.equal(changed.stats.cacheHits, 0)
   assert.equal(changed.links.length, 0)
 })
+
+test('config paths use the nearest scope, exact matches and longest prefix, including on warm edits', async t => {
+  const root = await project(t, {
+    'tsconfig.base.json': `{ // JSONC with a trailing comma
+      "compilerOptions":{"baseUrl":".","paths":{"@/*":["src/*"],"@/lib/*":["missing/*","lib/*"],"@/lib/a":["special"]}},
+    }`,
+    'tsconfig.json':'{"extends":"./tsconfig.base"}',
+    'app/index.ts': "import '@/lib/a'\nexport * from '@/lib/b'\nimport('src/other.js')\nimport 'react'\nimport 'node:path'",
+    'nested/jsconfig.json':'{"compilerOptions":{"paths":{"@/*":["./*"]}}}',
+    'nested/view.js': "require('@/lib/a')",
+    'special.ts':'', 'src/other.ts':'', 'lib/a.ts':'', 'lib/b/index.ts':'', 'src/lib/b.ts':'', 'nested/lib/a.js':'',
+  })
+  const cache = {}
+  const refresh = () => buildGraph(root,{positions:{},links:[]},cache)
+  const first = await refresh()
+  assert.equal(first.unresolved,0)
+  assert.deepEqual(first.links.map(l => l.target),['special.ts','lib/b/index.ts','src/other.ts','nested/lib/a.js'])
+  assert.deepEqual(first.links.map(l => l.occurrences[0].via),['paths','paths','baseUrl','paths'])
+  assert.equal(first.links[2].occurrences[0].dynamic,true)
+  await writeFile(join(root,'tsconfig.base.json'),'{"compilerOptions":{"paths":{"@/*":["./*"]}}}')
+  const next = await refresh()
+  assert.equal(next.stats.parses,0)
+  assert.equal(next.stats.reads,1)
+  assert.equal(next.links[0].target,'lib/a.ts')
+  assert.equal(next.stats.layoutReused,false)
+})
+
+test('workspace resolution respects exports, conditions, subpaths, exclusions and duplicate names', async t => {
+  const root = await project(t,{
+    'package.json':JSON.stringify({workspaces:{packages:['modules/*','!modules/old']}}),
+    'modules/new/package.json':JSON.stringify({name:'@org/data',exports:{
+      '.':{import:'./src/main.ts', require:'./src/main.cjs'},
+      './feature/*':'./src/*.ts',
+    }}),
+    'modules/new/src/main.ts':'', 'modules/new/src/main.cjs':'', 'modules/new/src/a.ts':'',
+    'modules/new/private.js':'', 'modules/old/package.json':'{"name":"@org/data"}',
+    'modules/foo/package.json':'{"name":"dup"}', 'modules/bar/package.json':'{"name":"dup"}',
+    'modules/foo/index.js':'', 'modules/bar/index.js':'',
+    'app.js':"import '@org/data'\nrequire('@org/data')\nexport * from '@org/data/feature/a'\nimport '@org/data/private'\nimport 'dup'",
+  })
+  const graph = await scan(root)
+  assert.deepEqual(graph.links.map(l => l.target),['modules/new/src/main.ts','modules/new/src/main.cjs','modules/new/src/a.ts'])
+  assert.ok(graph.links.every(l => l.occurrences[0].via === 'workspace'))
+  assert.deepEqual(graph.missingImports.map(m => [m.specifier,m.range.startLineNumber]),[['@org/data/private',4],['dup',5]])
+})
+
+test('pnpm metadata adds local packages only, and config cycles or broken manifests do not abort a scan', async t => {
+  const root = await project(t,{
+    'pnpm-workspace.yaml':"packages:\n  - 'packages/*'\n",
+    'packages/ui/package.json':'{"name":"@local/ui","main":"src/index.js"}',
+    'packages/ui/src/index.ts':'', 'other/package.json':'{"name":"external"}', 'other/index.js':'',
+    'tsconfig.json':'{"extends":"./tsconfig.base.json"}','tsconfig.base.json':'{"extends":"./tsconfig.json"}',
+    'packages/bad/package.json':'{',
+    'app.ts':"import '@local/ui'\nimport 'external'\nimport './gone'",
+  })
+  const graph = await scan(root)
+  assert.deepEqual(graph.links.map(l => l.target),['packages/ui/src/index.ts'])
+  assert.deepEqual(graph.configIssues.sort(),['packages/bad/package.json','tsconfig.json'])
+  assert.equal(graph.unresolved,1)
+  assert.equal(graph.missingImports[0].source,'app.ts')
+})
+
+test('type-only statements stay visible without manufacturing impact loops or misleading citations', async t => {
+  const root = await project(t,{
+    'index.ts':"export type { Props } from './api'\nexport const version = 1",
+    'api.ts':"import { version } from './index'\nexport type Props = number",
+    'view.ts':"import { type Props } from './api'\nimport './api'\nexport { type Props } from './api'",
+  })
+  const graph = await scan(root)
+  const { buildBrief } = await import('../src/renderer/src/lib/context.mjs')
+  const { summarize } = await import('../src/renderer/src/lib/summary.mjs')
+  const { analyzeImpact } = await import('../src/renderer/src/lib/impact.mjs')
+  const mix = graph.links.find(l => l.source === 'view.ts' && l.kind === 'import')
+  assert.equal(mix.typeOnly,false)
+  assert.deepEqual(mix.occurrences.map(o => !!o.typeOnly),[true,false])
+  assert.equal(graph.links.filter(l => l.typeOnly).length,2)
+  assert.deepEqual(summarize(graph).cycles,[])
+  assert.deepEqual(analyzeImpact('api.ts',graph.links).consumers,[{id:'view.ts',hops:1}])
+  const { prompt } = buildBrief(graph,['api.ts','view.ts','index.ts'])
+  assert.match(prompt,/index.ts:1 re-exports types only from api.ts/)
+  assert.match(prompt,/view.ts:2 imports api.ts/)
+  assert.doesNotMatch(prompt,/Cycle:/)
+})
+
+test('path aliases cannot escape the project, create external nodes or follow excluded directories', async t => {
+  const root = await project(t,{
+    'tsconfig.json':JSON.stringify({compilerOptions:{paths:{
+      '@/*':['../private/*','/outside/*','node_modules/*'], '*':['lib/*'],
+    }}}),
+    'app.ts':"import '@/file'\nimport 'react'\nimport 'fs'\nimport './a'",
+    'node_modules/file.ts':'','lib/fs.ts':'','a.ts':'',
+  })
+  const graph = await scan(root)
+  assert.deepEqual(graph.links.map(l => l.target),['a.ts'])
+  assert.deepEqual(graph.missingImports.map(m => m.specifier),['@/file'])
+})
+
+test('nested workspace scope stays local and hash-prefixed path mappings resolve', async t => {
+  const root = await project(t,{
+    'nested/package.json':'{"workspaces":["packages/*"]}',
+    'nested/packages/tool/package.json':'{"name":"tool","main":"src.js"}',
+    'nested/packages/tool/src.js':'',
+    'nested/entry.js':"import 'tool'",
+    'app.ts':"import 'tool'\nimport '#shared/base'\nimport './obvious'",
+    'jsconfig.json':'{"compilerOptions":{"paths":{"#shared/*":["shared/*"]}}}',
+    'shared/base.ts':'','obvious.ts':'',
+  })
+  const graph = await scan(root)
+  assert.deepEqual(graph.links.map(l => [l.source,l.target]),[
+    ['app.ts','shared/base.ts'],['app.ts','obvious.ts'],['nested/entry.js','nested/packages/tool/src.js'],
+  ])
+})

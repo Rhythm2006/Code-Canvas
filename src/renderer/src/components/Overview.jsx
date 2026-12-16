@@ -43,6 +43,6 @@ export default function Overview({ progress, graph, boards, select, openBoard, l
     {list('Dependency cycles', cycles, 'Files in each group can reach each other. Choose one to inspect a loop.',
       group => <div className="cycle-set" key={group[0]}>{group.map(id => file(id, 'Trace', true))}</div>)}
     {list('Notes & docs', notes, 'Explore Markdown files, their references and backlinks.', id => file(id, 'Explore'))}
-    <footer>Based on detected dependencies in saved files. Static links can miss dynamic imports and do not establish execution order.</footer>
+    <footer>Based on saved code, excluding explicit type-only links. Static links can miss dynamic imports and do not establish execution order.</footer>
   </div></div>
 }

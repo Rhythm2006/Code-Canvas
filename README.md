@@ -118,6 +118,7 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run dev` | Launch the app with hot reload |
 | `npm run build` | Compile main, preload, and renderer into `out/` |
 | `npm test` | Run graph, storage and shell tests |
+| `npm run benchmark:resolution -- /path/to/axios /path/to/vue` | [Compare source links and locations with TypeScript](docs/graph-benchmark.md) |
 | `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
 | `npm run rebuild` | Optional local rebuild of node-pty with a native compiler |
 | `npm run icon` | Regenerate `build/icon.icns` from the rendered SVG |
@@ -240,13 +241,13 @@ Keep the generated project-relative wiki link, such as `[[/src/prices.ts#total]]
 2. Select a connection with the mouse or press Enter on it. You can also choose the relationship type beside a file in the inspector. For parsed JavaScript and TypeScript connections, each occurrence shows the saved statement and line. Click a statement to select it in the editor.
 3. Return to **Graph** to resume at the same zoom and selection. Choose **Expand symbols** on a JS or TS file to search its top-level functions, classes and exported values. Pick a name to jump to its declaration. **Back to graph** restores your map.
 
-Impact follows saved code dependencies. Notes and manual links stay in backlinks. Static paths show where to investigate a change and cannot prove that a function runs. Check the scan warnings for incomplete results. Save unsaved edits and refresh before jumping to a changed file. The analysis runs on your machine without an AI account or API key.
+Impact follows saved code dependencies. Dotted type-only links remain visible in Files. Architecture, dependency cycles and change impact exclude them. A file that imports both a type and a value retains its dependency. Notes and manual links stay in backlinks. Static paths show where to investigate a change and cannot prove that a function runs. Check the scan warnings for incomplete results. Save unsaved edits and refresh before jumping to a changed file. The analysis runs on your machine without an AI account or API key.
 
 ### What gets connected automatically?
 
 | File type | Detected references |
 |---|---|
-| JavaScript and TypeScript, including JSX and TSX | Relative imports, re-exports, literal dynamic imports and `require()`, including extensionless and directory-index references |
+| JavaScript and TypeScript, including JSX and TSX | Relative imports, configured aliases, workspace packages, re-exports, literal dynamic imports and `require()`, including extensionless and directory-index references |
 | Markdown | Local links such as `[entry](src/main.ts)`, and wiki links such as `[[Plan]]` and `[[Plan#Design\|Overview]]` |
 | Python | Common local `import` and `from … import` statements |
 | C/C++ | Quoted local includes |
@@ -254,7 +255,11 @@ Impact follows saved code dependencies. Notes and manual links stay in backlinks
 
 For example, save `export { sum } from './math'` in `index.ts` beside `math.ts`. The graph shows a **re-export** edge. A note containing `[[index.ts]]` adds a backlink from the note. Use **Expand symbols** to explore a file even when nothing imports it yet.
 
-The scanner skips symlinks, common dependency and output directories, and unsupported formats. It indexes up to 1,000 files, 3,000 directories and 6,000 automatic links, 24,000 source ranges and 24,000 declarations, reading up to 512 KiB per source file and 24 MiB total. The view reports skipped files and parse issues. Computed imports, package aliases and language-specific build rules may need manual links. The graph never executes project code.
+**Follow an alias.** If a project maps `@app/*` to `src/*`, selecting an import of `@app/cart` can take you to `src/cart.ts`. Inspect the connection to see the matching statement, line number and how it resolved. Expand **Inspect** in the scan warning to open the first 100 unresolved local imports or check an incomplete configuration.
+
+Resolution uses the nearest `tsconfig.json` or `jsconfig.json`, local config inheritance, `baseUrl`, exact and single-wildcard `paths`, and simple workspace globs in package manifests or `pnpm-workspace.yaml`. It can follow common package entries and export subpaths that point to indexed files. External packages, generated files outside the scan, custom bundler plugins and complex conditional exports can leave gaps. Package names without a local match are normally treated as external.
+
+The scanner skips symlinks, common dependency and output directories, and unsupported formats. It indexes up to 1,000 files, 3,000 directories and 6,000 automatic links, 24,000 source ranges and 24,000 declarations, reading up to 512 KiB per source file and 24 MiB total. The view reports skipped files and parse issues. Computed imports and language-specific build rules may need manual links. The graph never executes project code.
 
 ---
 

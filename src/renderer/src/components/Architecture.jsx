@@ -89,7 +89,7 @@ export default function Architecture({ graph, state, setState, inspect, selectFi
           </button>)}</>}
       </> : <>
         <p>{graph.nodes.length} files · {data.dependencies} code dependencies</p>
-        <p>Arrows point to dependencies. Select a line to see the files behind it. Note references and manual links are excluded.</p>
+        <p>Arrows point to dependencies. Select a line to see the files behind it. Type-only links, note references and manual links are excluded.</p>
         {!!folders.length && <><h4>Folders & groups · {folders.length}</h4>
           {folders.map(g => <button key={g.id} className="arch-row" onClick={() => choose(g.id)}>
             <span>{label(g.id)}</span><small>{g.files.length} {g.files.length === 1 ? 'file' : 'files'}</small></button>)}</>}

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { labels, statusColors } from '../../../shared/tasks.mjs'
-import { edgeId } from './GraphEdges'
+import { edgeId, edgeLabel } from './GraphEdges'
 import { graphMotion } from '../lib/graph-motion.mjs'
 
 const colors = { Code: '#91b4ed', Notes: '#c6a4fa', Styles: '#70d5bd', Data: '#f1bb7c' }
@@ -16,8 +16,8 @@ function category(id) {
 function Connections({ captions, links, inspected, route, onInspect }) {
   return links.map((link, i) => {
     const { source, target, kind } = link
-    const label = (captions?.get(source) || source) + ' → ' + (captions?.get(target) || target) + ' · ' + (link.evidence ? link.evidence.length + ' links' : kind)
-    return <g key={edgeId(link)} className="graph-edge" data-index={i} data-kind={kind}
+    const label = (captions?.get(source) || source) + ' → ' + (captions?.get(target) || target) + ' · ' + (link.evidence ? link.evidence.length + ' links' : edgeLabel(link))
+    return <g key={edgeId(link)} className="graph-edge" data-index={i} data-kind={kind} data-type-only={link.typeOnly || undefined}
       style={link.evidence ? { '--weight': Math.min(4, 1 + Math.log2(link.evidence.length) * .65) } : undefined}
       data-traced={route.get(source) === target || undefined} role="button" tabIndex={0}
       aria-label={label} aria-pressed={inspected === link} fill="none"

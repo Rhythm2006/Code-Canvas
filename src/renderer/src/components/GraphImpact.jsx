@@ -2,11 +2,11 @@ export default function GraphImpact({ path, onTrace, analysis, depth, onDepth, o
   const trace = path[0]
   const visible = analysis.consumers.filter(c => c.hops <= depth)
   const direct = visible.filter(c => c.hops === 1).length
-  const partial = graph.limited || graph.errors || graph.skipped || graph.unresolved || graph.computed
+  const partial = graph.limited || graph.errors || graph.skipped || graph.unresolved || graph.configIssues?.length || graph.computed
   return (
     <section className="impact">
       <h4>Potential impact</h4>
-      <p>Saved code dependencies only. Notes and manual links are excluded.</p>
+      <p>Based on saved code. Type-only imports, notes and manual links are excluded.</p>
       {!!partial && <p className="impact-warning">Partial analysis. Some sources or imports could not be resolved.</p>}
       <select aria-label="Dependency depth" value={depth} onChange={e => onDepth(Number(e.target.value))}>
         <option value={1}>Direct only</option>

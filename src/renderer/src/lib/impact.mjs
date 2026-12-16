@@ -1,7 +1,7 @@
 // Reverse breadth-first traversal gives one shortest explanation per consumer.
 // Notes and hand-drawn relationships never count as code dependencies.
 const dependencies = new Set(['import', 're-export', 'require', 'include'])
-export const isDependency = link => dependencies.has(link.kind)
+export const isDependency = link => dependencies.has(link.kind) && !link.typeOnly
 
 function walk(start, adjacency) {
   const queue = [start]

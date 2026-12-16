@@ -35,9 +35,13 @@ export function buildBrief(graph, ids, goal = 'explain', question = '', excerpts
   lines.push('', '## Connections within the selection')
   if (!links.length) lines.push('No direct links detected between the selected files.')
   for (const l of links.slice(0,36)) {
-    lines.push('- ' + cite(l.source,l.occurrences?.[0]) + ' ' + (verbs[l.kind] || 'links to') + ' ' + l.target)
+    const range = l.occurrences?.find(r => !r.typeOnly) || l.occurrences?.[0]
+    const verb = l.typeOnly ? (l.kind === 're-export' ? 're-exports types only from' : 'imports types only from')
+      : verbs[l.kind] || 'links to'
+    lines.push('- ' + cite(l.source,range) + ' ' + verb + ' ' + l.target)
   }
   limited ||= links.length > 36
+  if (links.some(l => l.typeOnly)) lines.push('Type-only links are excluded from impact and cycles.')
   const impact = analyzeImpact(ids[0], links.filter(isDependency))
   const routes = impact.consumers.map(c => impact.pathToStart(c.id))
   if (routes.length) {
@@ -56,7 +60,7 @@ export function buildBrief(graph, ids, goal = 'explain', question = '', excerpts
     lines.push('', '## Excerpt ' + cite(id,range))
     excerpt.lines.forEach((line,i) => lines.push('    ' + (i+1) + ' | ' + line))
   }
-  if (graph.limited || graph.errors || graph.skipped || graph.unresolved || graph.computed)
+  if (graph.limited || graph.errors || graph.skipped || graph.unresolved || graph.configIssues?.length || graph.computed)
     lines.push('', 'Scan limitations may leave some connections unresolved.')
   if (limited) lines.push('', 'Some declarations, links or source lines were omitted for privacy or length.')
   const prompt = lines.join('\n')

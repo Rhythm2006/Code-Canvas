@@ -3,12 +3,12 @@ import { posix, join } from 'node:path'
 import { analyzeScript, isScript, revisionOf } from './script-analysis.mjs'
 import { layout } from '../shared/layout.mjs'
 import { IGNORED } from './ignored.mjs'
+import { createResolver, isMetadata, parseMetadata } from './module-resolution.mjs'
 
 export { layout }
 
 const skip = new Set([...IGNORED, 'build', 'release', 'target', 'coverage', '.next', '__pycache__', '.venv', 'venv', 'vendor'])
 const textFile = /\.(?:py|md|mdx|markdown|css|scss|html?|json|ya?ml|c|cc|cpp|cxx|hpp|h|java|go|rs|rb|php|sh|txt|sql|xml|toml|vue|svelte)$/i
-const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts', '.json']
 const maxFiles = 1000
 
 async function scan(root) {
@@ -39,13 +39,6 @@ async function scan(root) {
     }
   }
   return { paths, skipped, limited }
-}
-
-function resolveScript(id, specifier, find) {
-  const base = posix.join(posix.dirname(id), specifier.split(/[?#]/)[0])
-  const stem = base.replace(/\.([mc]?)js(x?)$/, '.$1ts$2')
-  return find(base) || (base !== stem && (find(stem) || find(stem + 'x'))) ||
-    find(base, extensions) || find(posix.join(base, 'index'), extensions)
 }
 
 function references(id, text, find, uniqueName, link) {
@@ -127,12 +120,19 @@ export async function buildGraph(root, state, cache = {}) {
   let occurrenceCount = 0
   let bytes = 0
   let errors = 0
-  for (const source of paths) {
+  const metadata = new Map()
+  const configIssues = new Set()
+  const missingImports = []
+  let resolver
+  // Read configuration first. Recreate resolution from cached facts on every
+  // scan so edits to paths or manifests never require reparsing importers.
+  for (const source of [...paths.filter(isMetadata), ...paths.filter(id => !isMetadata(id))]) {
+    const config = isMetadata(source)
     const file = join(root, source)
     try {
       const info = await lstat(file, { bigint: true })
       modified[source] = Number(info.mtimeMs)
-      if (!isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
+      if (!config && !isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
       const size = Number(info.size)
       if (!info.isFile() || size > 512 * 1024 || bytes + size > 24 * 1024 * 1024) {
         result.skipped++
@@ -147,7 +147,16 @@ export async function buildGraph(root, state, cache = {}) {
         stats.reads++
         const text = await readFile(file, 'utf8')
         if (text.includes('\0')) { result.skipped++; continue }
-        if (isScript(source)) {
+        if (config) {
+          try {
+            const data = parseMetadata(source,text)
+            if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error()
+            entry = { stamp, data }
+          } catch {
+            configIssues.add(source)
+            continue
+          }
+        } else if (isScript(source)) {
           stats.parses++
           entry = { stamp, analysis: analyzeScript(source, text) }
         } else {
@@ -159,6 +168,10 @@ export async function buildGraph(root, state, cache = {}) {
           entry.analysis.refs.length <= remainingCachedRefs)) {
         files.set(source, entry)
         remainingCachedRefs -= entry.analysis?.refs.length || 0
+      }
+      if (config) {
+        metadata.set(source,entry.data)
+        continue
       }
       const link = (target, kind, location) => {
         if (!target || source === target) return
@@ -181,10 +194,20 @@ export async function buildGraph(root, state, cache = {}) {
         symbols[source] = analysis.symbols.slice(0, remainingSymbols)
         remainingSymbols -= symbols[source].length
         computed += analysis.computed
+        resolver ??= createResolver(metadata, find, id => configIssues.add(id))
         for (const ref of analysis.refs) {
-          const target = resolveScript(source, ref.specifier, find)
-          if (!target) unresolved++
-          else link(target, ref.kind, ref.range)
+          const resolved = resolver(source,ref)
+          if (!resolved) continue
+          const { target, via } = resolved
+          if (!target) {
+            unresolved++
+            if (missingImports.length < 100) missingImports.push({
+              source, via, range: ref.range, specifier: ref.specifier.slice(0,160),
+            })
+          } else {
+            const edge = link(target,ref.kind,{ ...ref.range, via })
+            if (edge) edge.typeOnly = (edge.typeOnly ?? true) && !!ref.range.typeOnly
+          }
         }
       } else {
         revisions[source] = entry.revision
@@ -215,5 +238,6 @@ export async function buildGraph(root, state, cache = {}) {
       })
     : layout(paths, links, state.positions, frames)
   Object.assign(cache, { root, files, layoutKey, nodes, pins })
-  return { nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, errors, skipped: result.skipped, limited: result.limited }
+  return { nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
+    configIssues: [...configIssues], errors, skipped: result.skipped, limited: result.limited }
 }

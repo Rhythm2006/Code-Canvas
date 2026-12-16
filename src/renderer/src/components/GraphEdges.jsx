@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+export const edgeLabel = link => (link.typeOnly ? 'type-only ' : '') + link.kind
 export const edgeId = link => JSON.stringify([link.source, link.target, link.kind])
 
 function excerpt(lines, range) {
@@ -28,7 +29,7 @@ export function LinkEvidence({ root, link, revision, onJump, onSelect, onClose }
 
   return <section className="graph-evidence">
     <div className="graph-inspector-title">
-      <h4>{kind} · {link.origin}</h4>
+      <h4>{edgeLabel(link)} · {link.origin}</h4>
       <button title="Close connection" onClick={onClose}>×</button>
     </div>
     <button className="graph-path" onClick={() => onSelect(source)}>{source}</button>
@@ -37,7 +38,9 @@ export function LinkEvidence({ root, link, revision, onJump, onSelect, onClose }
     {lines && occurrences.slice(0, count).map(range => (
       <button className="graph-occurrence" key={range.startLineNumber + ':' + range.startColumn}
         onClick={() => onJump(source, range, revision).catch(err => setError(err.message))}>
-        <span>Line {range.startLineNumber} · Open source ↗</span>
+        <span>Line {range.startLineNumber}{range.typeOnly && ' · type only'}{range.dynamic && ' · dynamic'}
+          {range.via === 'paths' && ' · path alias'}{range.via === 'baseUrl' && ' · baseUrl'}
+          {range.via === 'workspace' && ' · workspace'} · Open source ↗</span>
         <code>{excerpt(lines, range).slice(0, 300)}</code>
       </button>
     ))}
