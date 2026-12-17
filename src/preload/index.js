@@ -15,7 +15,7 @@ const api = {
   saveWorkspace: (root, revision, data) => ipcRenderer.invoke('workspace:save', root, revision, data),
   createNote: (root, note) => ipcRenderer.invoke('graph:createNote', root, note),
   graphSource: (root, id, revision) => ipcRenderer.invoke('graph:source', root, id, revision),
-  scanGraph: (root) => ipcRenderer.invoke('graph:scan', root),
+  scanGraph: (root, withFeatures) => ipcRenderer.invoke('graph:scan', root, withFeatures),
   editGraph: (root, edit) => ipcRenderer.invoke('graph:edit', root, edit),
 
   // filesystem (scoped to the open project)

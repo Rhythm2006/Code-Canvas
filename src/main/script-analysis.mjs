@@ -1,3 +1,4 @@
+import { featureFacts } from './feature-analysis.mjs'
 import { parse } from '@babel/parser'
 import { createHash } from 'node:crypto'
 
@@ -78,7 +79,7 @@ function declarations(id, body) {
 
 // Only extract facts from the syntax tree. Resolution depends on other files
 // and must run again even when this source file hasn't changed.
-export function analyzeScript(id, text) {
+export function analyzeScript(id, text, featureBudget) {
   const plugins = []
   if (/\.[cm]?tsx?$/i.test(id)) plugins.push('typescript')
   if (!/\.[cm]?ts$/i.test(id)) plugins.push('jsx')
@@ -133,5 +134,12 @@ export function analyzeScript(id, text) {
     }
   }
   visit(ast.program)
-  return { refs, computed, symbols: declarations(id, ast.program.body), invalid: ast.errors.length > 0, revision: revisionOf(text) }
+  let features
+  if (featureBudget !== undefined) {
+    try {
+      if (!ast.errors.length) features = featureFacts(ast, range, Math.min(featureBudget, 4000))
+    } catch { /* A scope analysis failure should leave file links intact. */ }
+    features ??= { items:[], calls:[], skipped:true }
+  }
+  return { refs, computed, features, symbols: declarations(id, ast.program.body), invalid: ast.errors.length > 0, revision: revisionOf(text) }
 }

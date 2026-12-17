@@ -31,6 +31,7 @@
     "test:desktop": "node scripts/desktop-smoke.cjs",
     "benchmark:context": "node scripts/benchmark-context.mjs",
     "benchmark:architecture": "node scripts/benchmark-architecture.mjs",
+    "benchmark:features": "node scripts/benchmark-features.mjs",
     "benchmark:resolution": "node scripts/benchmark-resolution.mjs"
   },
   "dependencies": {
@@ -45,6 +46,7 @@
   },
   "devDependencies": {
     "@babel/parser": "^7.29.9",
+    "@babel/traverse": "7.29.10",
     "@electron/rebuild": "^4.2.1",
     "@vitejs/plugin-react": "^6.1.2",
     "d3-force": "^3.0.0",

@@ -9,6 +9,7 @@ function matches(key, words) {
 export function sourceAnswer(question,refs) {
   const words = terms(question)
   const records = refs.filter(ref => ref.claim)
+  const trace = records.filter(r => r.kind === 'trace')
   const links = records.filter(r => r.kind === 'link')
   const query = question.toLowerCase()
   const direct = /\bre-exports?\b/.test(query) ? 're-export' : /\bimports?\b/.test(query) ? 'import' : null
@@ -19,14 +20,14 @@ export function sourceAnswer(question,refs) {
   const relation = /\b(imports?|imported|depends?|dependencies|links?|connections?|requires?|re-exports?)\b/i.test(question)
   const behavior = /\b(how|why|runs?|execute[ds]?|runtime|reach|browser|when|always|will|happens?)\b/i.test(question)
   let relevant = []
-  if (!question.trim()) relevant = links
+  if (!question.trim()) relevant = [...trace,...links]
   else if (relation) relevant = links.filter(l => (!direct || direct === l.edgeKind) && matches(l.key,words))
   else if (location && !behavior) relevant = [...declarations,...literals]
-  else relevant = [...literals,...calls,...(behavior ? declarations : [])]
+  else relevant = [...literals,...calls,...(trace.some(r => matches(r.key,words)) ? trace : []),...(behavior ? declarations : [])]
   const hits = relevant.slice(0,10)
   const caveat = !hits.length
     ? 'Unknown from this selection. Add the defining file or enable its excerpt to look for matching code.'
-    : behavior || calls.length
+    : behavior || calls.length || trace.length
       ? 'Runtime behavior is unknown. These are static matches. Check conditions and overrides before inferring execution order.'
       : 'Only the selected files are covered. Later assignments and overrides may change a value.'
   return { hits,caveat, limited:hits.length<relevant.length }

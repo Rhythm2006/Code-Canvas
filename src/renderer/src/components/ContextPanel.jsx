@@ -77,7 +77,7 @@ function SourceAnswer({brief,disabled,jump}) {
   </>
 }
 
-export default function ContextPanel({ root, graph, ids, setIds, close, onJump, onOpen }) {
+export default function ContextPanel({ trace, root, graph, ids, setIds, close, onJump, onOpen }) {
   const [filter,setFilter] = useState('')
   const [grounded,setGrounded] = useState(true)
   const [goal,setGoal] = useState('explain')
@@ -115,9 +115,9 @@ export default function ContextPanel({ root, graph, ids, setIds, close, onJump, 
   const { brief, warning } = useMemo(() => {
     if (stale) return { warning:'Graph changed. Reopen AI context to review the latest source.' }
     if (!ids.length) return {}
-    try { return { brief: buildBrief(graph,ids,goal,question,excerpts,grounded) } }
+    try { return { brief: buildBrief(graph,ids,goal,question,excerpts,grounded,trace) } }
     catch (err) { return { warning: err.message } }
-  }, [graph,ids,goal,question,excerpts,stale,grounded])
+  }, [graph,ids,goal,question,excerpts,stale,grounded,trace])
 
   function reset() {
     setAnswer('')

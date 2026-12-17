@@ -3,6 +3,7 @@ import { edgeId, edgeLabel, LinkEvidence } from './GraphEdges'
 import { analyzeImpact, isDependency } from '../lib/impact.mjs'
 import { initialFolders } from '../lib/architecture.mjs'
 import Architecture from './Architecture'
+import Features from './Features'
 import ContextPanel from './ContextPanel'
 import { allowedPath, maxFiles } from '../../../shared/context.mjs'
 import GraphMap from './GraphMap'
@@ -44,6 +45,13 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [contextOpen, setContextOpen] = useState(false)
   const [contextIds, setContextIds] = useState(saved.contextIds ?? [])
   const [overview, setOverview] = useState(saved.overview ?? null)
+  const [feature, setFeature] = useState(saved.feature ?? {})
+  const withFeatures = !!feature.enabled
+  function openFeatures(query) {
+    setFeature(prev => query ? { enabled:true, query } : { ...prev, enabled:true })
+    setQuery('')
+    setOverview('features')
+  }
   const [architecture, setArchitecture] = useState(saved.architecture ?? { positions: new Map() })
   const [inspection, setInspection] = useState(saved.inspection ?? null)
   const [symbol, setSymbol] = useState(saved.symbol ?? null)
@@ -68,15 +76,15 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [options, setOptions] = useState(saved.options ?? { colors: false, arrows: false })
   const camera = useRef(saved.camera?.current ?? null)
   useLayoutEffect(() => {
-    viewRef.current = { root, contextIds, selection, local, isolated, camera, options, overview, architecture, inspection, expanded, symbol, impact, depth, trace, query }
-  }, [root, contextIds, selection, local, isolated, camera, options, overview, architecture, inspection, expanded, symbol, impact, depth, trace, query])
+    viewRef.current = { root, contextIds, selection, local, isolated, camera, options, overview, feature, architecture, inspection, expanded, symbol, impact, depth, trace, query }
+  }, [root, contextIds, selection, local, isolated, camera, options, overview, feature, architecture, inspection, expanded, symbol, impact, depth, trace, query])
 
   useEffect(() => {
     let current = true
     setLoading(true)
     setError('')
     Promise.all([
-      window.api.scanGraph(root),
+      window.api.scanGraph(root, withFeatures),
       window.api.loadWorkspace(root).catch(err => ({ error: err.message })),
     ]).then(([data, result]) => {
       if (!current) return
@@ -97,7 +105,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     }).catch(err => current && setError(err.message))
       .finally(() => current && setLoading(false))
     return () => { current = false }
-  }, [root, version])
+  }, [root, version, withFeatures])
 
   // Pick up files exported from another tool while Code Canvas was in the background.
   useEffect(() => {
@@ -268,6 +276,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         <div className="graph-switch" role="group" aria-label="Graph view">
           <button aria-pressed={!overview} onClick={() => setOverview(false)}>Files</button>
           <button aria-pressed={overview === true} onClick={() => setOverview(true)}>Architecture</button>
+          <button aria-pressed={overview === 'features'} onClick={() => openFeatures(query)}>Features</button>
           <button aria-pressed={overview === 'summary'} onClick={() => setOverview('summary')}>Overview</button>
           <button aria-pressed={overview === 'tasks'} onClick={() => setOverview('tasks')}>Tasks</button>
         </div>
@@ -275,8 +284,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         <div className="graph-search">
           <input type="search" placeholder="Find a file…" aria-label="Find a file" value={query}
             onChange={e => setQuery(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && matches.length) select(matches[0].id, true) }} />
+            onKeyDown={e => { if (e.key === 'Enter' && query.trim()) matches.length ? select(matches[0].id, true) : openFeatures(query) }} />
           {query.trim() && <div className="graph-results">
+            <button onClick={() => openFeatures(query)}>Search features for “{query}”</button>
             {!matches.length && <p>No matching files</p>}
             {matches.map(n => <button key={n.id} onClick={() => select(n.id, true)}>{n.id}</button>)}
           </div>}
@@ -298,7 +308,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           {graph.unresolved > graph.missingImports.length && <p>Showing the first {graph.missingImports.length} unresolved imports.</p>}
         </details>
         : <div className="graph-notice" role="status">{notice}</div>)}
-      {contextOpen && <ContextPanel root={root} graph={graph} ids={contextIds} setIds={setContextIds}
+      {contextOpen && <ContextPanel trace={contextOpen.trace} root={root} graph={graph} ids={contextIds} setIds={setContextIds}
         close={() => setContextOpen(false)} onJump={onJump} onOpen={onOpen} />}
       {board && <Board initial={board} graph={graph} workspace={workspace} persist={persist}
         close={() => setBoard(null)} exploreGroup={exploreGroup}
@@ -309,6 +319,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         }} />}
       <TaskDialog plan={plan} reveal={revealFile} />
       {overview === 'tasks' ? <Planning plan={plan} reveal={revealFile} />
+      : overview === 'features' ? <Features graph={graph} state={feature} setState={setFeature} loading={loading}
+        onJump={onJump} onOpen={onOpen} focus={id => { select(id,true); setLocal(true) }}
+        contextIds={contextIds} preview={(ids,trace) => { setContextIds(ids); setContextOpen({trace}) }} />
       : overview === 'summary' ? <Overview progress={<TaskProgress plan={plan} show={() => setOverview('tasks')} />} graph={graph} loading={loading} boards={workspace.boards}
         openBoard={openBoard} select={(id, impact) => { select(id, true); setLocal(false); setImpact(impact); setDepth(1000) }} />
       : overview ? <Architecture onOpen={onOpen} workspace={workspace} persist={persist} openBoard={() => openBoard()} graph={graph} loading={loading} state={architecture} setState={setArchitecture}

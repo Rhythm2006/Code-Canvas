@@ -6,7 +6,7 @@ import { sourceAnswer } from './answers.mjs'
 const verbs = { import: 'imports', 're-export': 're-exports from', require: 'requires',
   include: 'includes', reference: 'references', manual: 'has a manual link to' }
 
-export function buildBrief(graph, ids, goal = 'explain', question = '', excerpts = new Map(), grounded = false) {
+export function buildBrief(graph, ids, goal = 'explain', question = '', excerpts = new Map(), grounded = false, trace = []) {
   const available = new Set(graph.nodes.map(n => n.id))
   const selected = new Set(ids)
   if (!ids.length || ids.length > maxFiles || selected.size !== ids.length ||
@@ -38,6 +38,13 @@ export function buildBrief(graph, ids, goal = 'explain', question = '', excerpts
       const detail = (s.exported ? 'exported ' : 'local ') + s.kind + ' ' + s.name
       const fact = {kind:'symbol',key:s.name,claim:id + ':' + s.range.startLineNumber + ' · ' + detail}
       lines.push('  - ' + cite(id,s.range,fact) + ' · ' + detail)
+    }
+  }
+  if (trace.length && trace.every(step => [step.file,step.target,...step.via].every(id => selected.has(id)))) {
+    lines.push('', '## Selected static path', 'These steps do not establish runtime order. Check conditions and inferred targets.')
+    for (const { file, range, key, claim } of trace) {
+      if (unsafeText(key) || unsafeText(claim)) { limited = true; continue }
+      lines.push('- ' + cite(file,range,{kind:'trace',key,claim}) + ' · ' + claim)
     }
   }
   lines.push('', '## Connections within the selection')

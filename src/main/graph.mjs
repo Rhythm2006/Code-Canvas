@@ -1,3 +1,4 @@
+import { fileRole } from '../shared/file-role.mjs'
 import { projectHints } from './project-hints.mjs'
 import { readFile, readdir, lstat } from 'node:fs/promises'
 import { posix, join } from 'node:path'
@@ -89,7 +90,7 @@ function references(id, text, find, uniqueName, link) {
 
 // Each project worker owns one cache. Keep extracted facts, never Babel
 // trees or resolved targets. Rebuilding the map drops deleted files.
-export async function buildGraph(root, state, cache = {}) {
+export async function buildGraph(root, state, cache = {}, withFeatures = false) {
   const previous = cache.root === root ? cache.files : null
   const files = new Map()
   const stats = { reads: 0, parses: 0, cacheHits: 0, layoutReused: false }
@@ -114,6 +115,8 @@ export async function buildGraph(root, state, cache = {}) {
   const revisions = {}
   const modified = {}
   const symbols = {}
+  const features = withFeatures ? { files:{}, limited:false, skipped:0 } : undefined
+  let featureBudget = 48000
   let remainingSymbols = 24000
   let remainingCachedRefs = 24000
   let unresolved = 0
@@ -141,8 +144,9 @@ export async function buildGraph(root, state, cache = {}) {
       }
       bytes += size
       const stamp = [info.ino, size, info.mtimeNs, info.ctimeNs].join(':')
+      const trace = withFeatures && isScript(source) && fileRole(source) === 'Source'
       let entry = previous?.get(source)
-      if (entry?.stamp === stamp) {
+      if (entry?.stamp === stamp && !(trace && !entry.analysis?.features)) {
         stats.cacheHits++
       } else {
         stats.reads++
@@ -159,13 +163,23 @@ export async function buildGraph(root, state, cache = {}) {
           }
         } else if (isScript(source)) {
           stats.parses++
-          entry = { stamp, analysis: analyzeScript(source, text) }
+          entry = { stamp, analysis: analyzeScript(source, text, trace ? Math.max(0, featureBudget) : undefined) }
         } else {
           entry = { stamp, text, revision: revisionOf(text) }
         }
       }
+      const facts = entry.analysis?.features
+      if (facts) {
+        const size = facts.items.length + facts.calls.length
+        if (features) {
+          if (facts.skipped) features.skipped++
+          if (facts.limited || size > featureBudget) features.limited = true
+          if (size <= featureBudget) features.files[source] = facts
+        }
+        featureBudget -= size
+      }
       // Don't retain unbounded symbol or occurrence lists beyond scan limits.
-      if (!entry.analysis || (entry.analysis.symbols.length <= remainingSymbols &&
+      if (!entry.analysis || (!facts?.limited && featureBudget >= 0 && entry.analysis.symbols.length <= remainingSymbols &&
           entry.analysis.refs.length <= remainingCachedRefs)) {
         files.set(source, entry)
         remainingCachedRefs -= entry.analysis?.refs.length || 0
@@ -239,6 +253,6 @@ export async function buildGraph(root, state, cache = {}) {
       })
     : layout(paths, links, state.positions, frames)
   Object.assign(cache, { root, files, layoutKey, nodes, pins })
-  return { packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
+  return { features, packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
     configIssues: [...configIssues], errors, skipped: result.skipped, limited: result.limited }
 }

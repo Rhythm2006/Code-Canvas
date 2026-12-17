@@ -344,7 +344,7 @@ function startScanner(dir) {
   })
 }
 
-ipcMain.handle('graph:scan', async (_event, root) => {
+ipcMain.handle('graph:scan', async (_event, root, withFeatures) => {
   if (!projectRoot || root !== uiPath(projectRoot)) throw new Error('Project changed.')
   if (pendingScan) stopScanner()
   const revision = ++scanRevision
@@ -358,7 +358,7 @@ ipcMain.handle('graph:scan', async (_event, root) => {
   if (!scanWorker) startScanner(dir)
   const graph = await new Promise((resolve, reject) => {
     pendingScan = { resolve, reject }
-    scanWorker.postMessage({ state })
+    scanWorker.postMessage({ state, withFeatures:withFeatures === true })
   })
   return { ...graph, warning }
 })

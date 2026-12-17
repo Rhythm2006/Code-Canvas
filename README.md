@@ -119,6 +119,7 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run build` | Compile main, preload, and renderer into `out/` |
 | `npm test` | Run graph, storage and shell tests |
 | `npm run benchmark:context -- /path/to/axios /path/to/vue` | [Check 58 source questions offline](docs/context-benchmark.md) |
+| `npm run benchmark:features -- /path/to/axios /path/to/vue` | Check two static paths, exact call lines and starting results on the [pinned fixtures](docs/graph-benchmark.md) |
 | `npm run benchmark:architecture -- /path/to/axios /path/to/vue` | Check starting files, map size and evidence on the [same fixtures](docs/graph-benchmark.md) and Code Canvas |
 | `npm run benchmark:resolution -- /path/to/axios /path/to/vue` | [Compare source links and locations with TypeScript](docs/graph-benchmark.md) |
 | `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
@@ -193,6 +194,18 @@ Use **Graph → Tasks** to see the project board. From **Graph → Files**, sele
 A blocked task can be in progress. It can only move to **Done** after all its prerequisites are complete. To reopen a prerequisite of a completed task, reopen the dependent task first. The app rejects circular prerequisites. Deleting a task removes its prerequisite links and keeps project files intact.
 
 Tasks stay in the project's local `.sketch/workspace.json` alongside boards and layouts. There is no account or automatic online sync. Review descriptions and paths before sharing this file. Explorer renames update links, and Explorer deletions unlink the affected paths. If an external move leaves a file unavailable, remove its link and select the new path. The project supports up to 1,000 tasks and 6,000 planning links within the shared 16 MiB workspace limit.
+
+### Find a feature and trace its calls
+
+Open **Graph → Features** and enter a name such as `request`, `timeout` or `createApp`. The first visit indexes saved JavaScript and TypeScript source in the project worker. Search covers indexed paths, declarations, methods, selected object keys and named call sites. Turn on **Include support files** to search tests and tools by path and top-level declaration. Search matches names and paths, so try identifiers used in the project.
+
+1. Select a function or method, then choose a reachable destination. Code Canvas draws one shortest static path of up to 12 steps. Select a step to open the declaration, or the arrow between steps to open the call. **Import evidence** shows the import and any explicit re-exports behind a cross-file step.
+2. Use **Start here** to continue from an intermediate step. The incoming list lets you explore callers. **Focus file** shows the endpoint’s neighborhood. **Trace file dependencies** switches to a separate path through files. A file import alone establishes no function call.
+3. Choose **Add path to AI context** to review the eligible files and cited steps in the preview. The route includes intermediate re-export files. Removing a required file removes the route from the preview. Source excerpts still require individual opt-in. Opening a preview sends nothing.
+
+For example, in Axios v1.7.9 search for `request`, choose `Axios.request` and trace to `getAdapter`. The route passes through `Axios._request` and `dispatchRequest`. The call through `.call()` appears on line 178 of `lib/core/Axios.js`. The asynchronous interceptor branch can follow a different route.
+
+**Limits.** A static path shows call sites that could connect. Conditions, overrides and callbacks determine what actually runs. The index uses lexical bindings and explicit imports and re-exports. It marks inferred method targets and leaves unresolved named calls available for inspection. Computed calls, wildcard exports, CommonJS bindings, anonymous callbacks and dynamic dispatch can leave gaps. Files with syntax or scope errors may have only file-level information. The worker limits feature facts to 4,000 per file and 48,000 per project, in addition to the regular scan limits. It never runs the inspected code.
 
 ### Find your way around a project
 
