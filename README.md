@@ -119,6 +119,7 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run build` | Compile main, preload, and renderer into `out/` |
 | `npm test` | Run graph, storage and shell tests |
 | `npm run benchmark:context -- /path/to/axios /path/to/vue` | [Check 58 source questions offline](docs/context-benchmark.md) |
+| `npm run benchmark:architecture -- /path/to/axios /path/to/vue` | Check starting files, map size and evidence on the [same fixtures](docs/graph-benchmark.md) and Code Canvas |
 | `npm run benchmark:resolution -- /path/to/axios /path/to/vue` | [Compare source links and locations with TypeScript](docs/graph-benchmark.md) |
 | `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
 | `npm run rebuild` | Optional local rebuild of node-pty with a native compiler |
@@ -195,15 +196,24 @@ Tasks stay in the project's local `.sketch/workspace.json` alongside boards and 
 
 ### Find your way around a project
 
-Open **Graph → Overview**. Start with a possible entry point, then follow its outgoing imports. To see which files a change might affect, pick a file under **Most referenced**. To inspect a dependency loop, choose a file under **Dependency cycles**.
+Open **Graph → Architecture → System** for a local map of the project. This is the first graph view for projects with at least 20 indexed files, a detected code dependency and no saved groups or layouts. **Files** still shows the full graph. No AI model, network service or API key is required.
+
+1. Pick a file under **Where to start**. A declared file matches an indexed path in a package manifest. Suggestions use filenames, source dependencies and re-exports between packages. For example, Axios declares `index.js` as an export. Its import leads to `lib/axios.js`.
+2. Select an area to see its dependencies and the areas that use it. Select an arrow, then a file pair, to inspect the original relationship. Use **Explore** to look inside a group. The breadcrumb above the map takes you back up. Counts and arrows cover only the current view.
+3. Select a file to focus its neighbors and see available symbols. Return to **Architecture** to resume the map. Turn on **Include support files** to see tests, tools, examples, documentation and configuration at the top level.
+4. Check **Package declarations** for recognized libraries and frameworks. Select one to open its manifest. A development dependency may only be used for tooling or tests.
+
+Areas are estimates based on paths and shared folder prefixes. In large flat directories the map groups nearby dependencies, then batches the remaining files by path. It shows up to ten source groups at each level. Classifications can miss unconventional project structures. The system map is generated locally and leaves saved groups and layouts alone.
+
+Open **Graph → Overview** for the longer list of possible starting points. To see which files a change might affect, pick a file under **Most referenced**. To inspect a dependency loop, choose a file under **Dependency cycles**.
 
 ![Project overview using Code Canvas as the example](docs/overview.png)
 
-Possible entry points have outgoing dependencies and no detected importers. A test can qualify. Rankings count distinct importing files. Each cycle group contains files that can all reach one another. The overview uses the current scan of saved files and their local modification times. Scan limits and unresolved imports can affect the results. No API key, network service or language model is needed.
+The most referenced list counts distinct importing files across the scan, including tests. Each cycle group contains files that can all reach one another. The overview uses the current scan of saved files and their local modification times. Scan limits and unresolved imports can affect the results. No API key, network service or language model is needed.
 
 ### Organize an architecture view
 
-In **Graph → Architecture → Groups**, choose **New group**. Select files from any folders, give the group a name and save. The green group can expand just like a folder. Each file belongs to at most one custom group. Use **Groups → Use folders only** to return to the directory structure. Neither action moves project files.
+In **Graph → Architecture → Folders & groups → Groups**, choose **New group**. Select files from any folders, give the group a name and save. The green group can expand just like a folder. Each file belongs to at most one custom group. Use **Groups → Use folders only** to return to the directory structure. Neither action moves project files.
 
 ![Knowledge graph files in a custom group across several directories](docs/custom-groups.png)
 
@@ -225,7 +235,7 @@ Groups, layouts and native SVG board data are stored as JSON in `.sketch/workspa
 
 ### Explore architecture and follow an export
 
-Choose **Graph → Architecture**. Folders represent real paths in the project. Larger folders contain more indexed files. Each arrow groups code dependencies from one area to another. Thicker lines indicate more connections. The overview ranks files by the number of distinct files that depend on them.
+Choose **Graph → Architecture → Folders & groups**. Folders represent real paths in the project. Larger folders contain more indexed files. Each arrow groups code dependencies from one area to another. Thicker lines indicate more connections. The overview ranks files by the number of distinct files that depend on them.
 
 ![Code Canvas showing the two folders that use its shared layout module](docs/architecture.png)
 

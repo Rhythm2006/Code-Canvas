@@ -30,6 +30,7 @@
     "postinstall": "node scripts/prepare-terminal.cjs",
     "test:desktop": "node scripts/desktop-smoke.cjs",
     "benchmark:context": "node scripts/benchmark-context.mjs",
+    "benchmark:architecture": "node scripts/benchmark-architecture.mjs",
     "benchmark:resolution": "node scripts/benchmark-resolution.mjs"
   },
   "dependencies": {

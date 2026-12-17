@@ -1,0 +1,114 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { projectHints } from '../src/main/project-hints.mjs'
+import { summarize } from '../src/renderer/src/lib/summary.mjs'
+import { systemMap } from '../src/renderer/src/lib/system-map.mjs'
+
+function project(paths, deps = [], metadata = {}) {
+  return {
+    nodes: paths.map(id => ({ id })),
+    links: deps.map(([source,target,kind = 'import',typeOnly]) => ({ source,target,kind,typeOnly })),
+    packages: projectHints(new Map(Object.entries(metadata)), id => paths.includes(id) && id),
+  }
+}
+
+test('root exports win even with test importers, private metadata stays out of the profile', () => {
+  const paths = ['package.json','lib/public.ts','lib/util.ts','src/main.ts','test/index.ts',
+    'tool.spec.ts','bin/build.ts','docs/example.ts','vite.config.ts','types.d.ts','README.md']
+  const graph = project(paths, [
+    ['lib/public.ts','lib/util.ts'], ['src/main.ts','lib/public.ts'],
+    ...paths.slice(4).flatMap(path => [[path,'lib/public.ts'],[path,'lib/util.ts']]),
+  ], {
+    'package.json': { exports: { '.': { types:'./types.d.ts', import:{ default:'./lib/public.ts' } },
+      './extra':'./lib/util.ts' }, dependencies:{react:'secret'}, devDependencies:{electron:'secret'},
+      scripts:{dev:'secret'} },
+  })
+  const { entries, profile } = summarize(graph)
+  assert.deepEqual(entries,['lib/public.ts','src/main.ts'])
+  assert.equal(profile.starts[0].reason,'package.json · exports')
+  assert.equal(profile.importance.get('lib/util.ts'),1)
+  assert.deepEqual(profile.stack.map(s => s.label),['React','Electron'])
+  assert.doesNotMatch(JSON.stringify(graph.packages),/secret|types.d.ts|lib\/util.ts/)
+  assert.equal(profile.counts.get('Tests'),2)
+  assert.equal(profile.counts.get('Documentation'),2)
+})
+
+test('package hints stay inside the package and respect explicit CLI declarations', () => {
+  const graph = project(['package.json','bin/run.js','lib/internal.js','nested/package.json'], [], {
+    'package.json': { bin:{run:'bin/run.js'}, main:'out/missing.js' },
+    'nested/package.json': { source:'../lib/internal.js', exports:{default:'/lib/internal.js'} },
+  })
+  assert.deepEqual(summarize(graph).entries,['bin/run.js'])
+  assert.deepEqual(graph.packages[1].entries,[])
+})
+
+test('connected package sources outrank generated wrappers and type-only dependencies', () => {
+  const paths = ['packages/app/package.json','packages/app/index.js','packages/app/src/index.ts',
+    'packages/core/package.json','packages/core/src/index.ts','unrelated.ts']
+  const graph = project(paths, [[paths[2],paths[4],'re-export'],[paths[5],paths[4],'import',true]],
+    { [paths[0]]:{main:'index.js'}, [paths[3]]:{} })
+  const s = summarize(graph)
+  assert.equal(s.entries[0],paths[2])
+  assert.equal(s.profile.starts[0].declared,false)
+  assert.equal(s.entries.includes('unrelated.ts'),false)
+  const view = systemMap(graph,s)
+  assert.equal(view.links.length,1)
+  assert.deepEqual(view.links[0].evidence,[graph.links[0]])
+})
+
+test('drill, restore, toggle support and recover after a deletion without losing evidence', () => {
+  const a = 'src/auth/token.ts', b = 'src/auth/session.ts', c = 'src/api/request.ts'
+  const graph = project([a,b,c,'tests/run.ts','readme.md','settings.json'], [
+    [a,b],[b,c],[a,c,'manual'],[c,b,'reference'],['tests/run.ts',a],
+  ])
+  const s = summarize(graph)
+  const root = systemMap(graph,s)
+  assert.equal(root.owner.size,3)
+  assert.equal(root.groups.size,2)
+  assert.equal(root.groups.get(a).internal,1)
+  assert.deepEqual(root.links[0].evidence,[graph.links[1]])
+  const inside = systemMap(graph,s,[a])
+  assert.equal(inside.crumbs[0].label,'Auth')
+  assert.deepEqual(inside.links[0].evidence,[graph.links[0]])
+  assert.equal(systemMap(graph,s,[],true).owner.size,6)
+  assert.equal(systemMap(graph,s,['gone']).crumbs.length,0)
+  const notes = project(['README.md'])
+  assert.equal(systemMap(notes,summarize(notes)).owner.size,1)
+})
+
+test('a flat 1,000 file project stays bounded and every leaf remains reachable', () => {
+  const paths = Array.from({length:1000},(_,i) => 'src/file' + i + '.js')
+  const graph = project(paths,paths.slice(1,500).map((id,i) => [id,paths[i]]))
+  const s = summarize(graph)
+  const seen = []
+  function visit(path, size) {
+    const view = systemMap(graph,s,path)
+    assert.equal(view.crumbs.length,path.length)
+    assert.ok(view.groups.size <= 10)
+    for (const group of view.groups.values()) {
+      if (group.leaf) seen.push(group.id)
+      else {
+        assert.ok(group.files.length < size)
+        visit([...path,group.id],group.files.length)
+      }
+    }
+  }
+  visit([],1001)
+  assert.deepEqual(seen.sort(),paths.sort())
+})
+
+test('a wide workspace can be drilled without endlessly paging through smaller areas', () => {
+  const paths = Array.from({length:300},(_,i) => 'packages/module' + i + '/index.js')
+  const graph = project(paths)
+  const s = summarize(graph)
+  const target = paths.at(-1)
+  const trail = []
+  for (let i = 0; i < 5; i++) {
+    const view = systemMap(graph,s,trail)
+    const area = view.groups.get(view.owner.get(target))
+    assert.ok(area)
+    if (area.files.length === 1) return
+    trail.push(area.id)
+  }
+  assert.fail('Area was still buried after five levels')
+})

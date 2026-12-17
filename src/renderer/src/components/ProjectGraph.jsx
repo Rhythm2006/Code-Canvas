@@ -43,7 +43,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const saved = viewRef.current.root === root ? viewRef.current : {}
   const [contextOpen, setContextOpen] = useState(false)
   const [contextIds, setContextIds] = useState(saved.contextIds ?? [])
-  const [overview, setOverview] = useState(saved.overview ?? false)
+  const [overview, setOverview] = useState(saved.overview ?? null)
   const [architecture, setArchitecture] = useState(saved.architecture ?? { positions: new Map() })
   const [inspection, setInspection] = useState(saved.inspection ?? null)
   const [symbol, setSymbol] = useState(saved.symbol ?? null)
@@ -85,7 +85,12 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       setGraph(data)
       const available = new Set(data.nodes.map(n => n.id))
       setContextIds(prev => prev.filter(id => available.has(id) && allowedPath(id)))
-      if (data.nodes.length) setArchitecture(prev => prev.expanded ? prev : { ...prev, expanded: initialFolders(data.nodes) })
+      if (data.nodes.length) {
+        const system = data.nodes.length >= 20 && !result.data?.groups?.length && !result.data?.layouts?.length &&
+          data.links.some(isDependency)
+        setOverview(prev => prev ?? system)
+        setArchitecture(prev => prev.expanded ? prev : { ...prev, system: prev.system ?? system, expanded: initialFolders(data.nodes) })
+      }
       setInspection(key => key && data.links.some(l => edgeId(l) === key) ? key : null)
       setTarget('')
       setSelection(id => data.nodes.some(n => n.id === id) ? id : null)
@@ -239,7 +244,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     setArchitecture(prev => {
       const expanded = new Set(prev.expanded)
       expanded.delete(id)
-      return { ...prev, custom: true, selection: id, pair: null, expanded }
+      return { ...prev, system: false, custom: true, selection: id, pair: null, expanded }
     })
   }
 
@@ -306,9 +311,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       {overview === 'tasks' ? <Planning plan={plan} reveal={revealFile} />
       : overview === 'summary' ? <Overview progress={<TaskProgress plan={plan} show={() => setOverview('tasks')} />} graph={graph} loading={loading} boards={workspace.boards}
         openBoard={openBoard} select={(id, impact) => { select(id, true); setLocal(false); setImpact(impact); setDepth(1000) }} />
-      : overview ? <Architecture workspace={workspace} persist={persist} openBoard={() => openBoard()} graph={graph} loading={loading} state={architecture} setState={setArchitecture}
-        inspect={link => { setLocal(false); inspect(link); camera.current = null }}
-        selectFile={id => { select(id, true); setLocal(false); setExpanded(!!graph.symbols?.[id]?.length) }} /> : <>
+      : overview ? <Architecture onOpen={onOpen} workspace={workspace} persist={persist} openBoard={() => openBoard()} graph={graph} loading={loading} state={architecture} setState={setArchitecture}
+        inspect={link => { setLocal(!!architecture.system); inspect(link); camera.current = null }}
+        selectFile={id => { select(id, true); setLocal(!!architecture.system); setExpanded(!!graph.symbols?.[id]?.length) }} /> : <>
       <div className="graph-body">
         <div className="graph-stage">
           <GraphMap fileStates={plan.fileStates} nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}

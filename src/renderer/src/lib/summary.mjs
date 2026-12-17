@@ -1,3 +1,4 @@
+import { projectProfile } from './project-profile.mjs'
 import { isDependency } from './impact.mjs'
 
 // Kosaraju's algorithm. A connected cycle group can contain several loops.
@@ -36,10 +37,11 @@ export function summarize(graph) {
   }
   const rank = map => ids.filter(id => map.get(id).size)
     .sort((a, b) => map.get(b).size - map.get(a).size || a.localeCompare(b))
+  const profile = projectProfile(graph, forward, reverse)
   const recent = ids.filter(id => graph.modified?.[id]).sort((a, b) => graph.modified[b] - graph.modified[a])
   return {
     folders: folders.size, forward, reverse, recent,
-    entries: rank(forward).filter(id => !reverse.get(id).size),
+    profile, entries: profile.starts.map(item => item.id),
     hubs: rank(reverse), notes: ids.filter(id => /\.(md|mdx|markdown)$/i.test(id)),
     cycles: components(forward, reverse),
   }

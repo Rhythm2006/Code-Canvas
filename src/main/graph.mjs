@@ -1,3 +1,4 @@
+import { projectHints } from './project-hints.mjs'
 import { readFile, readdir, lstat } from 'node:fs/promises'
 import { posix, join } from 'node:path'
 import { analyzeScript, isScript, revisionOf } from './script-analysis.mjs'
@@ -238,6 +239,6 @@ export async function buildGraph(root, state, cache = {}) {
       })
     : layout(paths, links, state.positions, frames)
   Object.assign(cache, { root, files, layoutKey, nodes, pins })
-  return { nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
+  return { packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
     configIssues: [...configIssues], errors, skipped: result.skipped, limited: result.limited }
 }

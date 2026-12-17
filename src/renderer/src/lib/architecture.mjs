@@ -5,10 +5,8 @@ import { isDependency } from './impact.mjs'
 export function architecture(graph, expanded, custom = []) {
   const membership = new Map()
   for (const group of custom) for (const id of group.files) membership.set(id, group.id)
-  const groups = new Map()
   const owner = new Map()
   const hasFolder = graph.nodes.some(n => n.id.includes('/'))
-  const ranked = new Map()
   for (const { id } of graph.nodes) {
     let group = !id.includes('/') && hasFolder && !expanded.has('./') ? './' : id
     for (let i = id.indexOf('/'); i !== -1; i = id.indexOf('/', i + 1)) {
@@ -17,14 +15,22 @@ export function architecture(graph, expanded, custom = []) {
     }
     const assigned = membership.get(id)
     if (assigned) group = expanded.has(assigned) ? id : assigned
+    owner.set(id, group)
+  }
+  return aggregate(graph.links, owner)
+}
+
+export function aggregate(links, owner) {
+  const ranked = new Map()
+  const groups = new Map()
+  for (const [id, group] of owner) {
     if (!groups.has(group)) groups.set(group, { id: group, files: [], internal: 0, incoming: [], outgoing: [] })
     groups.get(group).files.push(id)
-    owner.set(id, group)
   }
 
   const pairs = new Map()
   let dependencies = 0
-  for (const link of graph.links) {
+  for (const link of links) {
     if (!isDependency(link)) continue
     const source = owner.get(link.source), target = owner.get(link.target)
     if (!source || !target) continue

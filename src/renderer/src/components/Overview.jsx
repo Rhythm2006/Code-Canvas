@@ -4,7 +4,7 @@ import { resolveBoard, boardName } from '../lib/board.mjs'
 
 export default function Overview({ progress, graph, boards, select, openBoard, loading }) {
   const data = useMemo(() => summarize(graph), [graph])
-  const { entries, hubs, cycles, recent, notes } = data
+  const { profile, hubs, cycles, recent, notes } = data
   function file(id, detail, impact = false) {
     return <button className="summary-link" key={id} onClick={() => select(id, impact)}>
       <span>{id}</span><small>{detail} ↗︎</small>
@@ -30,8 +30,10 @@ export default function Overview({ progress, graph, boards, select, openBoard, l
       <button className="ws-primary" onClick={() => openBoard()}>Project board ↗︎</button>
     </header>
     {progress}
-    {list('Possible entry points', entries, 'These files depend on other files and have no detected importers.',
-      id => file(id, data.forward.get(id).size + ' dependencies'))}
+    {list('Possible entry points', profile.starts, 'Based on package declarations, filenames and source dependencies.',
+      item => <button className="summary-link start-link" key={item.id} onClick={() => select(item.id)}>
+        <span>{item.id}</span><small>{item.reason} ↗</small>
+      </button>)}
     {list('Most referenced', hubs, 'Ranked by distinct files that depend on them. Open to trace impact.',
       id => file(id, data.reverse.get(id).size + ' direct', true))}
     {list('Recently modified', recent, 'Local file timestamps, including changes from other tools.',

@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react'
 import { architecture, toggleFolder } from '../lib/architecture.mjs'
 import { useMapLayout } from './useMapLayout'
 import MapTools from './MapTools'
+import SystemMap from './SystemMap'
 import GraphMap from './GraphMap'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
 import './Architecture.css'
@@ -9,7 +10,16 @@ import './Architecture.css'
 const defaultDisplay = { arrows: true, colors: false }
 const noRoute = new Map()
 
-export default function Architecture({ graph, state, setState, inspect, selectFile, loading, workspace, persist, openBoard }) {
+export default function Architecture(props) {
+  const { state, setState } = props
+  const switcher = <div className="graph-switch arch-switch" role="group" aria-label="Architecture mode">
+    <button aria-pressed={!!state.system} onClick={() => setState(prev => ({ ...prev, system: true }))}>System</button>
+    <button aria-pressed={!state.system} onClick={() => setState(prev => ({ ...prev, system: false }))}>Folders & groups</button>
+  </div>
+  return state.system ? <SystemMap {...props} switcher={switcher} /> : <FolderMap {...props} switcher={switcher} />
+}
+
+function FolderMap({ graph, state, setState, inspect, selectFile, loading, workspace, persist, openBoard, switcher }) {
   const { expanded = new Set(), selection, pair, positions, options } = state
   const patch = changes => setState(prev => ({ ...prev, ...changes }))
   const camera = useRef(null)
@@ -63,6 +73,7 @@ export default function Architecture({ graph, state, setState, inspect, selectFi
         : <div className="graph-empty">{layout?.error || (loading || graph.nodes.length ? 'Mapping architecture…' : 'No supported files in this folder.')}</div>}
     </div>
     <aside className="graph-inspector arch-inspector" ref={panel}>
+      {switcher}
       <div className="graph-inspector-title">
         <strong>{inspected ? 'Connection details' : group ? label(group.id) : 'Project overview'}</strong>
         {group && <button title="Back to overview" onClick={() => choose(null)}>×</button>}
