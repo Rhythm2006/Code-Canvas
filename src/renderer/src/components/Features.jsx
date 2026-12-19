@@ -6,7 +6,7 @@ import './Features.css'
 const location = item => item.file + (item.range ? ':' + item.range.startLineNumber : '')
 const steps = n => n + (n === 1 ? ' step' : ' steps')
 
-export default function Features({ graph, state, setState, loading, onJump, onOpen, focus, contextIds, preview }) {
+export default function Features({ graph, state, setState, loading, onJump, onOpen, focus, planChange, contextIds, preview }) {
   const { query = '', selected, support = false, destination = '' } = state
   const patch = changes => setState(prev => ({ ...prev, ...changes }))
   const [error,setError] = useState('')
@@ -73,6 +73,7 @@ export default function Features({ graph, state, setState, loading, onJump, onOp
         <header>
           <div><h3>{files ? 'Dependency path' : 'Static call path'}</h3>
             <small>{routes.depths.size - 1} reachable within 12 steps</small></div>
+          <button onClick={() => planChange(start)}>Plan this change</button>
           <button onClick={() => focus(end.file)}>Focus file</button>
           <button disabled={loading || excluded || context.length > maxFiles} onClick={() => preview(context,traceEvidence(index,path))}>Add path to AI context</button>
         </header>

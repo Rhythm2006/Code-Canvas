@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { findStarts, changePlan, suggestedTasks } from '../src/renderer/src/lib/change-plan.mjs'
 import { buildGraph } from '../src/main/graph.mjs'
 import { featureIndex, routesFrom, searchFeatures } from '../src/renderer/src/lib/features.mjs'
 
@@ -40,6 +41,20 @@ for (const [dir, revision, query, destination, expected, lines] of [
     const timeout = searchFeatures(index,'timeout')[0]
     assert.equal(timeout.file,'lib/defaults/index.js')
     assert.equal(timeout.range.startLineNumber,132)
+    for (const goal of ['Change the default timeout','Change how the browser handles timeouts']) {
+      const { choices } = findStarts(index,goal)
+      assert.equal(choices[0].node.id,timeout.id)
+    }
   }
+  const goal = 'Change ' + query + ' to ' + destination
+  const {choices,terms} = findStarts(index,goal)
+  const plan = changePlan(graph,index,choices[0],terms)
+  assert.deepEqual(plan.chain.map(n => n.id),chain.map(n => n.id))
+  assert.deepEqual(plan.trace.map(t => t.range.startLineNumber),lines)
+  assert.ok(plan.files.length <= 12 && plan.routeFiles.every(id => plan.files.includes(id)))
+  assert.deepEqual(suggestedTasks(plan,goal).map(s => s.key),['review','implement','impact','test'])
+  assert.equal(plan.tests[0].id,dir === vue ? 'packages/runtime-dom/__tests__/createApp.spec.ts' : 'test/unit/core/Axios.js')
+  assert.equal(findStarts(index,'Add quasarsimulation').choices.length,0)
+  console.log('Plan:',goal,'· first test:',plan.tests[0].id,'·',plan.consumers.length,'possible dependents')
   console.log(chain.map(n => n.display).join(' → '), '· call lines',lines.join(', '))
 }

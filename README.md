@@ -36,6 +36,7 @@ The editor includes multi-file projects with a file tree, a genuine shell in the
 - **Draw on your code.** A transparent [Excalidraw](https://excalidraw.com/) canvas sits over the [Monaco](https://microsoft.github.io/monaco-editor/) editor. One key flips which layer receives input. No license key and no watermark — the drawing engine is MIT.
 - **Multi-file projects.** A real file tree — create files and folders, rename, and delete to the Trash. Tabs, unsaved-change dots, and *Save all / Close all*.
 - **[AI context](#prepare-ai-context-from-a-selection).** Preview a selection with source citations, copy it or ask a local Ollama model.
+- **[Plan a change](#plan-a-change-from-a-goal).** Describe a change, inspect a focused map and turn the selected checks into linked tasks offline.
 - **[Task planning](#plan-a-change-with-tasks).** Connect tasks to source files, notes and prerequisites. Follow blockers on a map and track progress in the file graph.
 - **[Project overview and boards](#find-your-way-around-a-project).** Find entry points and cycles, save architecture views, and sketch around live code cards.
 - **Project graph.** Explore dependencies, Markdown notes and manual links. Search, focus on one file, rearrange nodes, and export a PNG.
@@ -119,7 +120,7 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run build` | Compile main, preload, and renderer into `out/` |
 | `npm test` | Run graph, storage and shell tests |
 | `npm run benchmark:context -- /path/to/axios /path/to/vue` | [Check 58 source questions offline](docs/context-benchmark.md) |
-| `npm run benchmark:features -- /path/to/axios /path/to/vue` | Check two static paths, exact call lines and starting results on the [pinned fixtures](docs/graph-benchmark.md) |
+| `npm run benchmark:features -- /path/to/axios /path/to/vue` | Check change plans, suggested tests, static paths and exact call lines on the [pinned fixtures](docs/graph-benchmark.md) |
 | `npm run benchmark:architecture -- /path/to/axios /path/to/vue` | Check starting files, map size and evidence on the [same fixtures](docs/graph-benchmark.md) and Code Canvas |
 | `npm run benchmark:resolution -- /path/to/axios /path/to/vue` | [Compare source links and locations with TypeScript](docs/graph-benchmark.md) |
 | `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
@@ -176,6 +177,20 @@ Open **Graph → AI context**. This preview works offline without a model, accou
 Clear the checkbox to request a free-form draft. Change reviews, test plans and prompts without a question also use drafts. Every model request requires preview approval.
 
 Code Canvas connects only to the service listening at `127.0.0.1:11434`. It rejects redirects and models identified as remote. Use a trusted local installation and disable cloud features in Ollama if you require offline operation. The app cannot control what another process does with received data. Answers appear as plain text. Only references that match a source number in the preview are clickable. For a free-form draft the Answer tab shows the local evidence first. Expand **Model response** to inspect the original wording. Code Canvas flags missing or invalid references. An exact match requires a whole observation and its own citation. Paraphrases require review, even when correct. The checker cannot prove that a model’s interpretation is correct.
+
+### Plan a change from a goal
+
+Open **Graph → Plan change**, describe the goal and choose **Build plan**. You can also select a result in **Features** and choose **Plan this change**. Planning reads the saved project locally. It needs no model, API key or network connection.
+
+![A change plan showing the dependencies and tests around createApp in Vue](docs/change-plan.png)
+
+1. **Choose a starting point.** For example, try *Change the default timeout* in Axios v1.7.9. The planner suggests the `timeout` setting at `lib/defaults/index.js:132`. Check the source before accepting a suggestion. The search ranks identifiers and paths, tries a small set of related terms such as login and authentication, and marks those matches with ≈. It cannot infer an arbitrary requirement. If there is no match, try a name from the code.
+2. **Inspect the evidence.** Select a node or arrow on the map and open its source. The map shows up to 12 files around the selected match. The impact list follows saved dependencies back to possible consumers. Manual links, notes and type-only imports do not count. Missing or dynamic imports can leave gaps.
+3. **Follow a possible call path.** Try *Change request to getAdapter* and select a route under the map. Each step links to a declaration or call site. For JS and TS the planner suggests up to 24 paths from direct callers and destinations within six outgoing steps. Use **Features** for longer searches. Imports alone cannot establish a call or runtime order.
+4. **Review tests and tasks.** Linked tests and similar filenames are leads. Confirm coverage yourself. Choose **Review tasks**, edit titles and uncheck any steps you do not want. **Add to board** saves the selected steps together in the local task board, in order. Each requires the previous selected task. Open **Tasks** to edit descriptions, files or prerequisites. Planning never edits the source or runs tests. Keep sensitive information out of the goal because saved task descriptions include it.
+5. **Optional AI context.** Preview the eligible files and selected call evidence under **Review a change**. This preview has its own selection. It leaves the main AI context selection alone and omits the typed goal and task text. You can add a question inside the preview. Sending to a local model still requires confirmation.
+
+Unsaved drafts stay in the graph session. Rebuilding a plan, selecting a different starting point or changing the route resets the checklist. Saved tasks remain in `.sketch/workspace.json`. Source references in their descriptions are snapshots.
 
 ### Plan a change with tasks
 

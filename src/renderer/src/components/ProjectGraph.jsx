@@ -4,6 +4,7 @@ import { analyzeImpact, isDependency } from '../lib/impact.mjs'
 import { initialFolders } from '../lib/architecture.mjs'
 import Architecture from './Architecture'
 import Features from './Features'
+import ChangePlanner from './ChangePlanner'
 import ContextPanel from './ContextPanel'
 import { allowedPath, maxFiles } from '../../../shared/context.mjs'
 import GraphMap from './GraphMap'
@@ -46,7 +47,17 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [contextIds, setContextIds] = useState(saved.contextIds ?? [])
   const [overview, setOverview] = useState(saved.overview ?? null)
   const [feature, setFeature] = useState(saved.feature ?? {})
-  const withFeatures = !!feature.enabled
+  const [change, setChange] = useState(saved.change ?? {})
+  const withFeatures = !!feature.enabled || overview === 'change'
+  function openPlanner(node) {
+    setFeature(prev => ({ ...prev, enabled:true }))
+    if (node) {
+      const goal = ('Change ' + node.name).slice(0,160)
+      setChange({input:goal,goal,selected:node.id,seed:node.name})
+    }
+    setQuery('')
+    setOverview('change')
+  }
   function openFeatures(query) {
     setFeature(prev => query ? { enabled:true, query } : { ...prev, enabled:true })
     setQuery('')
@@ -76,8 +87,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [options, setOptions] = useState(saved.options ?? { colors: false, arrows: false })
   const camera = useRef(saved.camera?.current ?? null)
   useLayoutEffect(() => {
-    viewRef.current = { root, contextIds, selection, local, isolated, camera, options, overview, feature, architecture, inspection, expanded, symbol, impact, depth, trace, query }
-  }, [root, contextIds, selection, local, isolated, camera, options, overview, feature, architecture, inspection, expanded, symbol, impact, depth, trace, query])
+    viewRef.current = { root, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace, query }
+  }, [root, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace, query])
 
   useEffect(() => {
     let current = true
@@ -277,6 +288,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           <button aria-pressed={!overview} onClick={() => setOverview(false)}>Files</button>
           <button aria-pressed={overview === true} onClick={() => setOverview(true)}>Architecture</button>
           <button aria-pressed={overview === 'features'} onClick={() => openFeatures(query)}>Features</button>
+          <button aria-pressed={overview === 'change'} onClick={() => openPlanner()}>Plan change</button>
           <button aria-pressed={overview === 'summary'} onClick={() => setOverview('summary')}>Overview</button>
           <button aria-pressed={overview === 'tasks'} onClick={() => setOverview('tasks')}>Tasks</button>
         </div>
@@ -319,9 +331,12 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         }} />}
       <TaskDialog plan={plan} reveal={revealFile} />
       {overview === 'tasks' ? <Planning plan={plan} reveal={revealFile} />
+      : overview === 'change' ? <ChangePlanner graph={graph} state={change} setState={setChange}
+        loading={loading} onJump={onJump} onOpen={onOpen} root={root} tasks={plan.tasks} busy={plan.busy || !!error}
+        persist={persist} showTasks={() => setOverview('tasks')} reveal={revealFile} />
       : overview === 'features' ? <Features graph={graph} state={feature} setState={setFeature} loading={loading}
         onJump={onJump} onOpen={onOpen} focus={id => { select(id,true); setLocal(true) }}
-        contextIds={contextIds} preview={(ids,trace) => { setContextIds(ids); setContextOpen({trace}) }} />
+        planChange={openPlanner} contextIds={contextIds} preview={(ids,trace) => { setContextIds(ids); setContextOpen({trace}) }} />
       : overview === 'summary' ? <Overview progress={<TaskProgress plan={plan} show={() => setOverview('tasks')} />} graph={graph} loading={loading} boards={workspace.boards}
         openBoard={openBoard} select={(id, impact) => { select(id, true); setLocal(false); setImpact(impact); setDepth(1000) }} />
       : overview ? <Architecture onOpen={onOpen} workspace={workspace} persist={persist} openBoard={() => openBoard()} graph={graph} loading={loading} state={architecture} setState={setArchitecture}

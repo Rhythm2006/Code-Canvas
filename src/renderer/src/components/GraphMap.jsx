@@ -45,7 +45,7 @@ export default function GraphMap(props) {
 
   return <>
     <svg ref={svg} className="graph-map" aria-hidden={hidden} style={hidden ? { visibility: 'hidden' } : undefined}
-      width="100%" height="100%" aria-label={props.system ? "System areas and dependencies" : "Project files and connections"}
+      width="100%" height="100%" aria-label={props.ariaLabel || (props.system ? "System areas and dependencies" : "Project files and connections")}
       data-arrows={options.arrows || undefined} data-impact={impact || undefined}
       onPointerDown={e => { setSettings(false); motion.current.start(e) }} onPointerMove={e => motion.current.move(e)}
       onPointerUp={e => motion.current.end(e)} onPointerCancel={e => motion.current.end(e, true)}

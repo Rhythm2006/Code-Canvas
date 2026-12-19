@@ -77,10 +77,10 @@ function SourceAnswer({brief,disabled,jump}) {
   </>
 }
 
-export default function ContextPanel({ trace, root, graph, ids, setIds, close, onJump, onOpen }) {
+export default function ContextPanel({ initialGoal = 'explain', trace, root, graph, ids, setIds, close, onJump, onOpen }) {
   const [filter,setFilter] = useState('')
   const [grounded,setGrounded] = useState(true)
-  const [goal,setGoal] = useState('explain')
+  const [goal,setGoal] = useState(initialGoal)
   const [question,setQuestion] = useState('')
   const [excerpts,setExcerpts] = useState(new Map())
   // An open panel must not combine older checked source with a refreshed graph.
