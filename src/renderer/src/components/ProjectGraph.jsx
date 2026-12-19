@@ -143,7 +143,13 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const pins = useMemo(() => new Set(graph.pins), [graph.pins])
   const focusId = focused || showingImpact || !isolated ? selection : null
   const impactView = showingImpact ? analysis : null
+  const allNodes = useMemo(() => graph.nodes.map(n => {
+    const name = basename(n.id)
+    const label = name.length > 28 ? name.slice(0, 18) + '…' + name.slice(-8) : name
+    return { ...n, label, r: nodeRadius(degree.get(n.id) || 0) }
+  }), [graph.nodes, degree])
   const { nodes, links } = useMemo(() => {
+    if (!showingImpact && !focused && isolated) return { nodes:allNodes, links:graph.links }
     const nearby = new Set([focusId])
     const links = graph.links.filter(l => {
       if (showingImpact) return isDependency(l) && impactView.distance.get(l.source) <= depth && impactView.distance.get(l.target) <= depth
@@ -153,15 +159,10 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       nearby.add(l.target)
       return true
     })
-    const nodes = graph.nodes.filter(n => showingImpact ? impactView.distance.get(n.id) <= depth
+    const nodes = allNodes.filter(n => showingImpact ? impactView.distance.get(n.id) <= depth
       : focused ? nearby.has(n.id) : isolated || degree.has(n.id) || n.id === focusId)
-      .map(n => {
-        const name = basename(n.id)
-        const label = name.length > 28 ? name.slice(0, 18) + '…' + name.slice(-8) : name
-        return { ...n, label, r: nodeRadius(degree.get(n.id) || 0) }
-      })
     return { nodes, links }
-  }, [graph, degree, focused, isolated, focusId, impactView, showingImpact, depth])
+  }, [graph.links, allNodes, degree, focused, isolated, focusId, impactView, showingImpact, depth])
   const symbols = graph.symbols?.[selection]
   const showSymbols = expanded && !!symbols?.length
   const inspected = inspection && graph.links.find(l => edgeId(l) === inspection)
@@ -339,7 +340,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         selectFile={id => { select(id, true); setLocal(!!architecture.system); setExpanded(!!graph.symbols?.[id]?.length) }} /> : <>
       <div className="graph-body">
         <div className="graph-stage">
-          <GraphMap fileStates={plan.fileStates} nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}
+          <GraphMap allNodes={allNodes} allLinks={graph.links} fileStates={plan.fileStates} nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}
             filtered={nodes.length !== graph.nodes.length} hidden={showSymbols} loading={loading}
             selection={selection} impact={showingImpact} analysis={analysis} route={route} inspected={inspected}
             onInspect={inspect} onSelect={select} onMove={moveFile} onReset={() => edit({ type: 'layout' })}

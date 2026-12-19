@@ -39,6 +39,7 @@ async function benchmark() {
     await page.locator('[data-node="item900.ts"]').waitFor({state:'attached'})
     await settled()
     const initialMiB = await memory()
+    const sentinel = await page.locator('[data-node="item0.ts"]').elementHandle()
     const cycles = []
     for (let i = 0; i < 10; i++) {
       const start = performance.now()
@@ -54,11 +55,16 @@ async function benchmark() {
       await toggle('Focus')
       await settled()
       assert.equal(await page.locator('[data-node]').count(),7)
+      assert.equal(await page.locator('.graph-edge').count(),6)
+      assert.equal(await sentinel.isVisible(),false)
+      const edges = await page.locator('.graph-edge').evaluateAll(items => items.map(e => Number(e.dataset.index)))
+      assert.deepEqual(edges,[0,1,2,3,4,5])
       await toggle('All files')
       await settled()
       await page.getByTitle('Clear selection',{exact:true}).click()
       await settled()
       assert.equal(await page.locator('[data-node]').count(),1000)
+      assert.equal(await sentinel.evaluate(el => el.isConnected && el.dataset.node === 'item0.ts'),true)
       cycles.push({searchMs, workingSetMiB:await memory()})
     }
     assert.deepEqual(errors,[])
