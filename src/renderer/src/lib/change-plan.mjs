@@ -17,7 +17,9 @@ export const location = n => n.file + (n.range ? ':' + n.range.startLineNumber :
 
 function termsFor(goal) {
   const tokens = goal.replace(/\bsign[ -](in|out|up)\b/gi,'sign$1').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
-  return [...new Set(tokens.filter(t => !skip.has(t) && t.length > 1))].slice(0,12)
+  const fileAction = tokens.some(t => /^(?:(?:open|read)(?:s|ed|ing)?|(?:writ|sav|mov|renam|delet)(?:e|ed|es|ing))$/.test(t))
+  return [...new Set(tokens.filter(t => t.length > 1 &&
+    (!skip.has(t) || (fileAction && /^files?$/.test(t)))))].slice(0,12)
 }
 
 // Rank name evidence before path evidence. Never treat a synonym as an exact hit.
@@ -30,7 +32,8 @@ function match(node, terms) {
   for (const term of terms) {
     let value = exact === term ? 90 : name.includes(term) ? 65 :
       term.length >= 4 && exact.includes(term) ? 40 : path.includes(term) ? 22 : 0
-    const singular = term.length > 4 && term.endsWith('s') && !term.endsWith('ss') ? term.slice(0,-1) : null
+    const verb = term.match(/^(sav|mov|delet|renam|updat)(ed|ing)$/)
+    const singular = verb ? verb[1]+'e' : term.length > 4 && term.endsWith('s') && !term.endsWith('ss') ? term.slice(0,-1) : null
     const variant = singular && (singular === exact || name.includes(singular)) ? singular : null
     const alias = !value && (variant || alternatives.find(group => group.includes(term))?.find(t =>
       t === exact || name.includes(t) || path.includes(t)))
@@ -52,10 +55,31 @@ function match(node, terms) {
 export function findStarts(index, goal) {
   const terms = termsFor(goal)
   const ranked = []
+  const imports = new Map()
+  // A file importing a task module is a better lead for “save tasks” than
+  // another equally named save function. Imports never create a match alone.
+  if (terms.length > 1) for (const file of index.values()) {
+    if (file.kind !== 'file' || !file.outgoing.length) continue
+    const related = new Set()
+    for (const link of file.outgoing) {
+      for (const token of words(base(index.get(link.to).file).split('.')[0])) related.add(token)
+    }
+    imports.set(file.file,related)
+  }
   if (terms.length) for (const node of index.values()) {
     if (node.support) continue
     const candidate = match(node,terms)
-    if (candidate.hits.length) ranked.push(candidate)
+    if (!candidate.hits.length) continue
+    const related = imports.get(node.file)
+    if (related && ['function','method'].includes(node.kind)) {
+      for (const term of terms) {
+        if (related.has(term) && !candidate.hits.some(h => h.term === term)) candidate.score += 18
+      }
+    }
+    // Bundles and copied translations often repeat the same property hundreds of times.
+    if (/(?:^|\/)(?:locales?|translations?|i18n)\/|\.min\.[cm]?js$/i.test(node.file))
+      candidate.score -= 65
+    ranked.push(candidate)
   }
   // A request phrased as “from A to B” should start at A.
   const beforeTo = goal.toLowerCase().split(/\bto\b/)[0]

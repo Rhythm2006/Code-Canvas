@@ -101,3 +101,20 @@ test('large cycles have a bounded, closed map and no fabricated call path', () =
   assert.equal(p.trace.length,0)
   assert.match(suggestedTasks(p,'Change component0').at(-1).detail,/Add a regression/)
 })
+
+test('ordinary requests distinguish common verbs, source names and bundled strings',async t => {
+  const dir = await mkdtemp(join(tmpdir(),'change-verbs-'))
+  t.after(() => rm(dir,{recursive:true,force:true}))
+  await mkdir(join(dir,'locales'))
+  await writeFile(join(dir,'locales/en.js'),'export default { preview: "hello", editor: "edit" }')
+  await writeFile(join(dir,'board.ts'),'export function save(){}; export function open(){}')
+  await writeFile(join(dir,'tasks.ts'),'export const tasks = []')
+  await writeFile(join(dir,'planning.ts'),"import { tasks } from './tasks'; export function save(){return tasks}")
+  await writeFile(join(dir,'ui.ts'),'export function openFile(){}; export function previewContext(){}')
+  const index = featureIndex(await buildGraph(dir,{links:[],positions:{}},{},true))
+  const first = q => findStarts(index,q).choices[0].node
+  assert.equal(first('Change how tasks are saved').file,'planning.ts')
+  assert.equal(first('Change how the editor opens files').name,'openFile')
+  assert.equal(first('Improve the AI context preview').name,'previewContext')
+  assert.equal(first('Improve preview').file,'ui.ts')
+})
