@@ -81,7 +81,7 @@ function declarations(id, body) {
 // and must run again even when this source file hasn't changed.
 export function analyzeScript(id, text, featureBudget) {
   const plugins = []
-  if (/\.[cm]?tsx?$/i.test(id)) plugins.push('typescript','decorators-legacy')
+  if (/\.[cm]?tsx?$/i.test(id)) plugins.push(['typescript', { dts: /\.d\.[cm]?ts$/i.test(id) }], 'decorators-legacy')
   if (!/\.[cm]?ts$/i.test(id)) plugins.push('jsx')
   const ast = parse(text, {
     sourceType: 'unambiguous', plugins, errorRecovery: true,

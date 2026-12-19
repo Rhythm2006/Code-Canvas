@@ -157,3 +157,15 @@ test('TypeScript parameter decorators preserve imports and source facts', async 
   assert.ok(graph.links.some(l => l.source === 'client.ts' && l.target === 'service.ts' && l.kind === 'import'))
   assert.ok(indexSource('client.ts',code).facts.some(f => f.key === 'timeout' && f.detail === 'timeout = 20'))
 })
+
+test('ambient constants need no initializer only in TypeScript declaration files', async t => {
+  const declaration = 'export const version: "2.1.9-pre"'
+  const { scan } = await project(t, {
+    'index.d.ts': declaration,
+    'other.d.mts': declaration,
+    'more.d.cts': declaration,
+  })
+  assert.equal((await scan()).errors, 0)
+  const implementation = await project(t, { 'index.ts': declaration })
+  assert.equal((await implementation.scan()).errors, 1)
+})
