@@ -875,3 +875,19 @@
 
 .mode-graph .canvas-wrap, .mode-graph .editor-layer { opacity: 0; pointer-events: none; }
 .graph-open .terminal, .graph-open .resizer, .graph-open .tabs { display: none; }
+
+.project-intro { overflow: auto; padding: 22px; align-items: safe center; }
+.project-intro section { width: min(100%, 490px); }
+.project-intro h2 { font-weight: 600; font-size: 22px; color: var(--text); letter-spacing: -.025em; }
+.project-intro p { color: #b2b2ba; margin: 8px 0 18px; line-height: 1.5; }
+.project-intro p:last-child { margin: 18px 0 0; font-size: 12px; }
+.project-intro button {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; text-align: left; background: var(--bg-panel); padding: 13px 16px;
+  border: 1px solid var(--border); border-radius: 9px; margin: 8px 0; cursor: pointer;
+  font: inherit; color: var(--text);
+}
+.project-intro button:hover { background: var(--bg-elevated); border-color: #626d81; }
+.project-intro button:focus-visible { outline: 2px solid #94bfff; }
+.project-intro button small { display: block; font-size: 12px; margin-top: 4px; color: #b9bbc2; }
+.project-intro button > span:last-child { color: #9bc5ff; font-size: 18px; }

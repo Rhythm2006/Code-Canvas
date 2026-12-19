@@ -8,6 +8,7 @@ import ChangePlanner from './ChangePlanner'
 import ContextPanel from './ContextPanel'
 import { allowedPath, maxFiles } from '../../../shared/context.mjs'
 import GraphMap from './GraphMap'
+import FileSearch from './FileSearch'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
 import GraphImpact from './GraphImpact'
 import GraphSymbols from './GraphSymbols'
@@ -48,19 +49,19 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [overview, setOverview] = useState(saved.overview ?? null)
   const [feature, setFeature] = useState(saved.feature ?? {})
   const [change, setChange] = useState(saved.change ?? {})
-  const withFeatures = !!feature.enabled || overview === 'change'
+  const withFeatures = !!feature.enabled || overview === 'change' || overview === 'features'
   function openPlanner(node) {
     setFeature(prev => ({ ...prev, enabled:true }))
     if (node) {
       const goal = ('Change ' + node.name).slice(0,160)
       setChange({input:goal,goal,selected:node.id,seed:node.name})
     }
-    setQuery('')
+    search.current?.clear()
     setOverview('change')
   }
   function openFeatures(query) {
     setFeature(prev => query ? { enabled:true, query } : { ...prev, enabled:true })
-    setQuery('')
+    search.current?.clear()
     setOverview('features')
   }
   const [architecture, setArchitecture] = useState(saved.architecture ?? { positions: new Map() })
@@ -79,7 +80,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const workspace = book?.data || { groups: [], boards: [], layouts: [] }
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState(saved.query ?? '')
+  const search = useRef(null)
   const [selection, setSelection] = useState(saved.selection ?? null)
   const [local, setLocal] = useState(saved.local ?? false)
   const [isolated, setIsolated] = useState(saved.isolated ?? true)
@@ -87,8 +88,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [options, setOptions] = useState(saved.options ?? { colors: false, arrows: false })
   const camera = useRef(saved.camera?.current ?? null)
   useLayoutEffect(() => {
-    viewRef.current = { root, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace, query }
-  }, [root, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace, query])
+    viewRef.current = { root, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace }
+  }, [root, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace])
 
   useEffect(() => {
     let current = true
@@ -138,28 +139,29 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const showingImpact = impact && !!selection
   const path = showingImpact && trace && analysis.distance.get(trace) <= depth ? analysis.pathToStart(trace) : []
   const route = new Map(path.map((id, i) => [id, path[i + 1]]))
-  const focused = selection && local
+  const focused = !!selection && local
   const pins = useMemo(() => new Set(graph.pins), [graph.pins])
+  const focusId = focused || showingImpact || !isolated ? selection : null
+  const impactView = showingImpact ? analysis : null
   const { nodes, links } = useMemo(() => {
-    const nearby = new Set([selection])
+    const nearby = new Set([focusId])
     const links = graph.links.filter(l => {
-      if (showingImpact) return isDependency(l) && analysis.distance.get(l.source) <= depth && analysis.distance.get(l.target) <= depth
+      if (showingImpact) return isDependency(l) && impactView.distance.get(l.source) <= depth && impactView.distance.get(l.target) <= depth
       if (!focused) return true
-      if (l.source !== selection && l.target !== selection) return false
+      if (l.source !== focusId && l.target !== focusId) return false
       nearby.add(l.source)
       nearby.add(l.target)
       return true
     })
-    const nodes = graph.nodes.filter(n => showingImpact ? analysis.distance.get(n.id) <= depth
-      : focused ? nearby.has(n.id) : isolated || degree.has(n.id) || n.id === selection)
+    const nodes = graph.nodes.filter(n => showingImpact ? impactView.distance.get(n.id) <= depth
+      : focused ? nearby.has(n.id) : isolated || degree.has(n.id) || n.id === focusId)
       .map(n => {
         const name = basename(n.id)
         const label = name.length > 28 ? name.slice(0, 18) + '…' + name.slice(-8) : name
         return { ...n, label, r: nodeRadius(degree.get(n.id) || 0) }
       })
     return { nodes, links }
-  }, [graph, degree, focused, isolated, selection, analysis, showingImpact, depth])
-  const matches = query.trim() ? graph.nodes.filter(n => n.id.toLowerCase().includes(query.trim().toLowerCase())) : []
+  }, [graph, degree, focused, isolated, focusId, impactView, showingImpact, depth])
   const symbols = graph.symbols?.[selection]
   const showSymbols = expanded && !!symbols?.length
   const inspected = inspection && graph.links.find(l => edgeId(l) === inspection)
@@ -178,7 +180,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     setTrace(null)
     setInspection(null)
     setSelection(id)
-    setQuery('')
+    search.current?.clear()
     setTarget('')
     if (reveal || local || showingImpact) camera.current = null
     if (!id) setLocal(false)
@@ -270,7 +272,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const notice = [
     workspaceError && 'Workspace unavailable. ' + workspaceError,
     error || graph.warning,
-    graph.limited && 'Scan limit reached',
+    graph.limited && 'Partial map · Scan limit reached. Open a smaller project folder for more detail.',
+    graph.nodes.some(n => /\.(go|rs|java|vue|svelte|php|rb)$/i.test(n.id)) &&
+      'Some files are shown without import analysis. Use manual links for unsupported languages.',
     graph.unresolved > 0 && `${graph.unresolved} unresolved local imports`,
     graph.configIssues?.length > 0 && `${graph.configIssues.length} incomplete configurations`,
     graph.computed > 0 && `${graph.computed} computed imports skipped`,
@@ -280,29 +284,20 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
 
   return (
     <div className="project-graph" onKeyDown={e => {
-      if (overview && e.key === 'Escape') { setQuery(''); return }
-      if (e.key === 'Escape') showSymbols ? symbol ? setSymbol(null) : setExpanded(false) : query ? setQuery('') : select(null)
+      if (overview && e.key === 'Escape') { search.current?.clear(); return }
+      if (e.key === 'Escape') showSymbols ? symbol ? setSymbol(null) : setExpanded(false) : search.current?.query ? search.current?.clear() : select(null)
     }}>
       <div className="graph-heading">
         <div className="graph-switch" role="group" aria-label="Graph view">
           <button aria-pressed={!overview} onClick={() => setOverview(false)}>Files</button>
           <button aria-pressed={overview === true} onClick={() => setOverview(true)}>Architecture</button>
-          <button aria-pressed={overview === 'features'} onClick={() => openFeatures(query)}>Features</button>
+          <button aria-pressed={overview === 'features'} onClick={() => openFeatures(search.current?.query)}>Features</button>
           <button aria-pressed={overview === 'change'} onClick={() => openPlanner()}>Plan change</button>
           <button aria-pressed={overview === 'summary'} onClick={() => setOverview('summary')}>Overview</button>
           <button aria-pressed={overview === 'tasks'} onClick={() => setOverview('tasks')}>Tasks</button>
         </div>
         <span>{graph.nodes.length} files · {graph.links.length} links</span>
-        <div className="graph-search">
-          <input type="search" placeholder="Find a file…" aria-label="Find a file" value={query}
-            onChange={e => setQuery(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && query.trim()) matches.length ? select(matches[0].id, true) : openFeatures(query) }} />
-          {query.trim() && <div className="graph-results">
-            <button onClick={() => openFeatures(query)}>Search features for “{query}”</button>
-            {!matches.length && <p>No matching files</p>}
-            {matches.map(n => <button key={n.id} onClick={() => select(n.id, true)}>{n.id}</button>)}
-          </div>}
-        </div>
+        <FileSearch ref={search} nodes={graph.nodes} select={select} openFeatures={openFeatures} />
         <button disabled={loading} onClick={() => setContextOpen(true)}>AI context{contextIds.length ? ' · ' + contextIds.length : ''}</button>
         <button onClick={onRefresh} disabled={loading} title="Scan saved files again">↻ Refresh</button>
       </div>

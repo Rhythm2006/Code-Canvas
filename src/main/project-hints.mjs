@@ -11,6 +11,10 @@ const known = {
 // Resolve only indexed, package-local paths. Never load a package or run scripts.
 export function projectHints(metadata, find) {
   const packages = []
+  // Pass a ranking hint, never the raw package name or other metadata.
+  const root = metadata.get('package.json')?.name
+  const tokens = typeof root === 'string' ? root.toLowerCase().split(/[^a-z0-9]+/)
+    .filter(s => s.length > 2 && !['root','monorepo','workspace','packages'].includes(s)) : []
   for (const [manifest, data] of metadata) {
     if (posix.basename(manifest) !== 'package.json') continue
     const dir = posix.dirname(manifest)
@@ -42,7 +46,8 @@ export function projectHints(metadata, find) {
         typeof data[k]?.[name] === 'string')
       if (field) stack.push({ label, field })
     }
-    packages.push({ manifest, entries: [...entries], stack })
+    const primary = dir !== '.' && tokens.includes(posix.basename(dir).toLowerCase())
+    packages.push({ manifest, entries: [...entries], stack, ...(primary && { primary }) })
   }
   return packages
 }

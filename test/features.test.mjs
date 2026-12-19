@@ -169,3 +169,15 @@ test('ambient constants need no initializer only in TypeScript declaration files
   const implementation = await project(t, { 'index.ts': declaration })
   assert.equal((await implementation.scan()).errors, 1)
 })
+
+test('decorated JavaScript and current computed field decorators retain graph and excerpt evidence', async t => {
+  const js = "import { register } from './api'; const count = 2; @register() export class Widget {}"
+  const ts = "import { register } from './api'; const count = 2; class Form { @register() [fieldName]: string }"
+  const { scan } = await project(t, { 'widget.js':js, 'form.ts':ts, 'api.ts':'export function register() {}' })
+  const graph = await scan()
+  assert.equal(graph.errors,0)
+  for (const [id, code] of [['widget.js',js], ['form.ts',ts]]) {
+    assert.ok(graph.links.some(link => link.source === id && link.target === 'api.ts'))
+    assert.ok(indexSource(id,code).facts.some(f => f.key === 'count'))
+  }
+})

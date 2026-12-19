@@ -218,3 +218,21 @@ test('evidence mode permits reviewed source IDs or Unknown and rejects arbitrary
   assert.deepEqual(empty.choices,[])
   assert.equal(buildBrief(graph,ids,'change','What is the timeout?',excerpts,true).choices,undefined)
 })
+
+test('grounded questions prefer the exact declaration case and withhold live measurements', () => {
+  const file = 'paint.js'
+  const symbols = ['Chalk','chalk'].map((name,i) => ({name,kind:i?'value':'class',range:{startLineNumber:i+1}}))
+  const graph = {nodes:[{id:file}],links:[],symbols:{[file]:symbols}}
+  const ask = q => buildBrief(graph,[file],'explain',q,new Map(),true)
+  for (const name of ['Chalk','chalk']) {
+    const b = ask('Where is '+name+' defined?')
+    assert.deepEqual(b.local.hits.map(h => h.key),[name])
+    assert.deepEqual(b.choices,[b.local.hits[0].label])
+  }
+  assert.equal(ask('Where are Chalk and chalk defined?').choices.length,2)
+  for (const q of ['How many times does Chalk run?', 'What is chalk at runtime?', 'What is the value of chalk right now?']) {
+    assert.deepEqual(ask(q).choices,[])
+    assert.match(ask(q).local.caveat,/runtime logs/)
+  }
+  assert.equal(selection('const timeout = 50','What is timeout in production?').local.hits.length,0)
+})

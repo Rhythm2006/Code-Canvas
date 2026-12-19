@@ -112,3 +112,21 @@ test('a wide workspace can be drilled without endlessly paging through smaller a
   }
   assert.fail('Area was still buried after five levels')
 })
+
+test('root source and the primary workspace outrank incidental package indexes', () => {
+  const app='src/index.ts', site='website/src/index.ts', core='packages/chart/src/index.ts'
+  const manifests={'package.json':{name:'chart-monorepo'}, 'website/package.json':{}, 'packages/chart/package.json':{}}
+  const common=[site,'website/src/home.ts', ...Object.keys(manifests)]
+  const siteLink=[site,'website/src/home.ts']
+  for (const file of [app, core]) {
+    const g=project([...common,file,'shared.ts'],[siteLink,[file,'shared.ts']],manifests)
+    assert.equal(summarize(g).entries[0],file)
+  }
+})
+
+test('recognizes public entry folders and Python package entry points', () => {
+  for (const file of ['src/index/index.ts','src/public/index.ts','src/shop/__init__.py']) {
+    const g = project([file,'src/store.ts','src/_internal/setup.ts'],[[file,'src/store.ts'],['src/_internal/setup.ts',file]])
+    assert.equal(summarize(g).entries[0],file)
+  }
+})

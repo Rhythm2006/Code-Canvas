@@ -125,6 +125,8 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run benchmark:features -- /path/to/axios /path/to/vue` | Check change plans, suggested tests, static paths and exact call lines on the [pinned fixtures](docs/graph-benchmark.md) |
 | `npm run benchmark:architecture -- /path/to/axios /path/to/vue` | Check starting files, map size and evidence on the [same fixtures](docs/graph-benchmark.md) and Code Canvas |
 | `npm run benchmark:resolution -- /path/to/axios /path/to/vue` | [Compare source links and locations with TypeScript](docs/graph-benchmark.md) |
+| `npm run benchmark:readiness -- <folder> ...` | Compare scanned relative references with TypeScript and check warm scans and architecture maps |
+| `npm run benchmark:desktop` | After building, measure ten searches and focus cycles with 1,000 files and 2,990 connections |
 | `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
 | `npm run rebuild` | Optional local rebuild of node-pty with a native compiler |
 | `npm run icon` | Regenerate `build/icon.icns` from the rendered SVG |
@@ -140,6 +142,24 @@ Run `npm run checksums` after packaging. The installer and `SHA256SUMS.txt` will
 ---
 
 ## Explore a project
+
+### First five minutes
+
+With a folder open and no editors active, pick one of three questions. **Where should I start?** shows the system map and suggests entry points. **How does a feature work?** searches saved code by name. **What might a change affect?** opens the planner. These views are also available under **Graph**.
+
+Try this walkthrough with a local copy of [Redux](https://github.com/reduxjs/redux). No dependency installation or script execution is needed.
+
+1. Find the suggested entry point in **Architecture → System**. Open `src/index.ts` and check what it exports.
+2. In **Files**, search for `createStore.ts`. Use ↑ and ↓ to choose a result and Enter to select it. **Focus** shows neighbors. Click the link from `src/index.ts` and check the source line. Dotted links carry types only.
+3. Choose **Impact** to see possible dependents. Then use **Plan change** with “Change createStore”. Inspect the proposed test and preview the evidence before adding a task.
+
+![Redux createStore and its immediate neighbors](docs/redux-focus.png)
+
+![Change plan with a suggested test for createStore](docs/redux-plan.png)
+
+The scan prioritizes source folders over tests, examples and documentation. If the map is partial, open a smaller package folder. A missing connection can mean that a file was skipped, the import was computed, or the language lacks a parser. A suggested entry point is a starting hypothesis.
+
+### Navigate a map
 
 ![Hovering App.jsx in the Code Canvas source graph](docs/project-graph.png)
 
@@ -170,7 +190,7 @@ Open **Graph → AI context**. This preview works offline without a model, accou
 
 **What the preview includes.** It starts with relative paths, declaration names, line numbers and links within your selection. It omits task descriptions, drawings and source bodies by default. For files with a saved content hash, **Excerpt** uses up to 30 lines within a 2,400-character budget per file. With search terms it chooses source windows around matching names, assignments and calls. Editing the question updates the windows. With no search terms it starts at line 1. Only opted-in files supply source text. An excerpt can contain references to other files. Built-in filters exclude common sensitive paths and reject suspected credentials, but they can miss private data. Check the preview yourself. There is a 16,000-character limit, with up to eight declarations per file and 36 listed connections.
 
-**What a source answer means.** The lookup uses the selected graph and can parse literal settings and call sites in opted-in JS and TS excerpts. A value at a line can be changed later. A call in a conditional branch might never run. Comments and similar names can appear in nearby lines. Check the file and line before relying on a match.
+**What a source answer means.** Questions asking for live values or execution counts can require logs or a debugger. In evidence mode, an empty candidate list prevents sending the question to Ollama. The lookup uses the selected graph and can parse literal settings and call sites in opted-in JS and TS excerpts. A value at a line can be changed later. A call in a conditional branch might never run. Comments and similar names can appear in nearby lines. Check the file and line before relying on a match.
 
 **Optional local answers.** Install [Ollama](https://ollama.com/) separately and download a local text model that fits your computer. Start Ollama, then click **Find Ollama models**. Discovery requests the installed model list without sending project text. Choose a model, click **Ask Ollama**, review the preview and choose **Send preview**. Use **Stop** to cancel. Free-form responses are capped at 240 generated tokens. A request times out after two minutes. If this happens, reduce the excerpts or try a smaller model. Source answer stays available offline.
 

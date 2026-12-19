@@ -286,3 +286,9 @@
 }
 .impact-loop { background: #39282b; color: #ffb4ad; }
 .impact .impact-warning { color: #f4c88d; }
+.graph-results button[data-active] { background: #3a4760; color: #fff; }
+.graph-results p { margin: 6px 10px; font-size: 11px; color: #c0c4cf; }
+
+/* Avoid thousands of simultaneous opacity transitions on a dense map. */
+.graph-map[data-dense] * { transition: none !important; }
+.graph-map[data-dense] [data-node]:not(.has-label, .is-center, [data-route], :focus-visible) text { display: none; }

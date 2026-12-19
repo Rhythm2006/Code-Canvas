@@ -88,9 +88,14 @@ export function graphMotion(svg, camera) {
         return edge
       })
       motion = null
-      if (!reduced.matches && first && !camera.current && next.frames?.length && !next.filtered) {
+      // Thousands of SVG path mutations per frame can stall input. Dense
+      // views go straight to the final layout and retain eased camera motion.
+      const dense = points.size + 2 * edges.length > 1800
+      svg.toggleAttribute('data-dense', dense)
+      const animate = !reduced.matches && !dense
+      if (animate && first && !camera.current && next.frames?.length && !next.filtered) {
         motion = { start: performance.now(), duration: 850, frames: next.frames }
-      } else if (!reduced.matches && next.nodes.some(n => {
+      } else if (animate && next.nodes.some(n => {
         const p = old.get(n.id)
         return p && (p.x !== n.x || p.y !== n.y)
       })) {
@@ -162,7 +167,7 @@ export function graphMotion(svg, camera) {
 
   function paint(now) {
     frame = 0
-    const dt = Math.min(32, now - previous || 16)
+    const dt = Math.min(250, Math.max(1, now - previous || 16))
     previous = now
     if (motion) animateLayout(now)
     if (drag?.moved && drag.node) drawDrag()

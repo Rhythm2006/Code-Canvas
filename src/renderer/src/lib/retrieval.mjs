@@ -1,4 +1,4 @@
-import { parse } from '@babel/parser'
+import { parseScript } from '../../../shared/parse-script.mjs'
 import { checkSource, excerptFor } from '../../../shared/context.mjs'
 
 // Only index files explicitly enabled in the panel. A source index never
@@ -36,10 +36,7 @@ function name(node) {
 // Capture syntax, never evaluate a binding or assume that a call runs.
 function statements(id,text) {
   if (!/\.[cm]?[jt]sx?$/i.test(id)) return []
-  const plugins = []
-  if (/\.[cm]?tsx?$/i.test(id)) plugins.push(['typescript', { dts: /\.d\.[cm]?ts$/i.test(id) }], 'decorators-legacy')
-  if (!/\.[cm]?ts$/i.test(id)) plugins.push('jsx')
-  const ast = parse(text,{ sourceType:'unambiguous', plugins, attachComment:false })
+  const ast = parseScript(id, text)
   const facts = []
   function add(node,kind,key,detail) {
     if (!key || !detail || detail.length > 170 || /[\r\n]|\[S\d+\]/.test(detail)) return

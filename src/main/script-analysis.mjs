@@ -1,5 +1,5 @@
 import { featureFacts } from './feature-analysis.mjs'
-import { parse } from '@babel/parser'
+import { parseScript } from '../shared/parse-script.mjs'
 import { createHash } from 'node:crypto'
 
 export const isScript = id => /\.[cm]?[jt]sx?$/i.test(id)
@@ -80,13 +80,7 @@ function declarations(id, body) {
 // Only extract facts from the syntax tree. Resolution depends on other files
 // and must run again even when this source file hasn't changed.
 export function analyzeScript(id, text, featureBudget) {
-  const plugins = []
-  if (/\.[cm]?tsx?$/i.test(id)) plugins.push(['typescript', { dts: /\.d\.[cm]?ts$/i.test(id) }], 'decorators-legacy')
-  if (!/\.[cm]?ts$/i.test(id)) plugins.push('jsx')
-  const ast = parse(text, {
-    sourceType: 'unambiguous', plugins, errorRecovery: true,
-    createImportExpressions: true, attachComment: false,
-  })
+  const ast = parseScript(id, text, { errorRecovery:true, createImportExpressions:true })
   const refs = []
   let computed = 0
   function record(node, literal, kind) {

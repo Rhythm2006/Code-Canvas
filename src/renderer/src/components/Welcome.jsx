@@ -9,7 +9,7 @@ export default function Welcome({ recents = [], onOpenFolder, onOpenRecent, onFo
       <div className="welcome-inner">
         <div className="welcome-mark">Code Canvas</div>
         <p className="welcome-tag">
-          Write code, then sketch on top of it. Press <kbd>⇧</kbd>
+          Map a project, trace features and plan changes. Press <kbd>⇧</kbd>
           <kbd>Tab</kbd> to switch between code and canvas.
         </p>
 
@@ -41,7 +41,7 @@ export default function Welcome({ recents = [], onOpenFolder, onOpenRecent, onFo
             ))}
           </div>
         ) : (
-          <p className="welcome-hint">No recent projects yet.</p>
+          <p className="welcome-hint">Choose a trusted folder to explore its saved files locally.</p>
         )}
       </div>
     </div>

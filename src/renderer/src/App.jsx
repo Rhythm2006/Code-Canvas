@@ -51,6 +51,9 @@ export default function App() {
   const activePathRef = useRef(null)
   const saveTimerRef = useRef(null)
   const pendingDrawing = useRef(false)
+  const drawingLocked = useRef(true)
+  const warnDrawings = () => showError('Drawings unavailable',
+    'Code Canvas could not read .sketch/drawings.json. Drawing is disabled to protect the original. Restore the file from a backup and reopen the folder. You can still edit code.')
   const drawingWrite = useRef(Promise.resolve())
   const fileWrite = useRef(Promise.resolve())
   const switching = useRef(false)
@@ -124,7 +127,7 @@ export default function App() {
   }
 
   const scheduleSaveDrawings = () => {
-    if (!rootRef.current) return
+    if (!rootRef.current || drawingLocked.current) return
     pendingDrawing.current = true
     clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
@@ -163,12 +166,17 @@ export default function App() {
     // Remember this project (most-recent first, no duplicates).
     setRecents((prev) => [res.root, ...prev.filter((p) => p !== res.root)].slice(0, 8))
     drawingsRef.current = {}
+    drawingLocked.current = true
     try {
       if (await window.api.exists(res.root + SIDECAR)) {
-        drawingsRef.current = JSON.parse(await window.api.readFile(res.root + SIDECAR))
+        const scenes = JSON.parse(await window.api.readFile(res.root + SIDECAR))
+        if (!scenes || typeof scenes !== 'object' || Array.isArray(scenes)) throw new Error('Invalid drawings')
+        drawingsRef.current = scenes
       }
+      drawingLocked.current = false
     } catch {
-      drawingsRef.current = {}
+      setMode('code')
+      warnDrawings()
     }
     prevPathRef.current = null
 
@@ -767,7 +775,20 @@ export default function App() {
   }, [exportOpen])
 
   // --- mode toggle ----------------------------------------------------------
-  const toggleMode = () => setMode((m) => (m === 'code' ? 'draw' : 'code'))
+  function startExploring(overview) {
+    const saved = graphView.current.root === root ? graphView.current : {}
+    graphView.current = { ...saved, root, overview,
+      ...(overview === true && { architecture: { ...saved.architecture, system:true, guide:{} } }),
+      ...(overview === 'features' && { feature: { enabled:true } }),
+    }
+    setMode('graph')
+  }
+
+  const toggleMode = () => {
+    if (!rootRef.current || switching.current) return
+    if (drawingLocked.current) return warnDrawings()
+    setMode(m => m === 'code' ? 'draw' : 'code')
+  }
 
   // --- focus management -----------------------------------------------------
   // Excalidraw's tool hotkeys only fire while its own container has focus, so in
@@ -802,7 +823,7 @@ export default function App() {
     const onKeyDown = (e) => {
       // ⇧Tab is the one shortcut the menu deliberately does not register, so it
       // still works for focus traversal everywhere else.
-      if (e.shiftKey && e.code === 'Tab' && !e.target.closest('.project-graph, .modal')) {
+      if (e.shiftKey && e.code === 'Tab' && e.target.closest('.editor-layer, .canvas-wrap') && !e.target.closest('.project-intro, .welcome')) {
         e.preventDefault()
         toggleMode()
       }
@@ -897,7 +918,8 @@ export default function App() {
           </button>
           <button
             className={mode === 'draw' ? 'on' : ''}
-            onClick={() => setMode('draw')}
+            disabled={!root}
+            onClick={() => drawingLocked.current ? warnDrawings() : setMode('draw')}
           >
             Draw
           </button>
@@ -1085,7 +1107,22 @@ export default function App() {
                   }}
                 />
               ) : (
-                <div className="placeholder">Select a file from the Explorer</div>
+                <div className="placeholder project-intro">
+                  <section>
+                    <h2>Explore this project</h2>
+                    <p>Open a file in the Explorer to edit it, or start with a question.</p>
+                    {[
+                      ['Where should I start?', 'See suggested entry files and the areas they connect.', true],
+                      ['How does a feature work?', 'Trace functions and check the source behind each step.', 'features'],
+                      ['What might a change affect?', 'Review related files and tests before adding tasks.', 'change'],
+                    ].map(([title, detail, view]) =>
+                      <button key={title} onClick={() => startExploring(view)}>
+                        <span><strong>{title}</strong><small>{detail}</small></span>
+                        <span aria-hidden="true">→</span>
+                      </button>)}
+                    <p>Graph reads saved files locally. JavaScript and TypeScript have the most detail.</p>
+                  </section>
+                </div>
               )}
             </div>
 

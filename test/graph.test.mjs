@@ -317,3 +317,36 @@ test('nested workspace scope stays local and hash-prefixed path mappings resolve
     ['app.ts','shared/base.ts'],['app.ts','obvious.ts'],['nested/entry.js','nested/packages/tool/src.js'],
   ])
 })
+
+test('relative folder imports use package main before index without escaping or looping', async t => {
+  const root = await project(t, {
+    'package.json':'{"main":"lib/app.js"}', 'index.js':'', 'lib/app.js':'',
+    'test/open.cjs':"require('../'); require('../nested'); require('../loop')",
+    'nested/package.json':'{"main":"../lib/app.js"}', 'nested/index.js':'',
+    'loop/package.json':'{"main":"."}',
+  })
+  const g = await scan(root)
+  assert.deepEqual(g.links.map(l => l.target).sort(),['lib/app.js','nested/index.js'])
+  assert.equal(g.unresolved,1)
+})
+
+test('decorated TypeScript accessors retain imports', async t => {
+  const root = await project(t,{
+    'field.ts':'export const prop = () => {}',
+    'form.ts':"import { prop } from './field.js'; class Form { @prop accessor field = 1 }",
+  })
+  const g = await scan(root)
+  assert.equal(g.errors,0)
+  assert.equal(g.links[0].target,'field.ts')
+})
+
+test('source folders are indexed before large support trees', async t => {
+  const root = await project(t,{
+    'docs/guide.md':'# Notes',
+    'examples/one/index.js':'', 'test/view.test.js':'',
+    'src/core/deep/start.ts':'export const start = true',
+  })
+  const nodes=(await scan(root)).nodes.map(n=>n.id)
+  assert.equal(nodes.length,4)
+  assert.equal(nodes[0],'src/core/deep/start.ts')
+})

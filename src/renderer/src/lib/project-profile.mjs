@@ -16,6 +16,7 @@ export function projectProfile(graph, forward, reverse) {
         stack.set(item.label, { ...item, manifest: pkg.manifest })
     }
   }
+  const primary = new Set((graph.packages || []).filter(p => p.primary).map(p => p.manifest.slice(0, -'package.json'.length)))
   const roles = new Map(ids.map(id => [id, fileRole(id, declared.has(id))]))
   const source = id => roles.get(id) === 'Source'
   const counts = new Map()
@@ -44,12 +45,20 @@ export function projectProfile(graph, forward, reverse) {
     const relative = id.slice(prefix.length)
     const otherPackages = new Set([...forward.get(id)].filter(source).map(target => roots.get(target)))
     otherPackages.delete(prefix)
-    const conventionalName = conventional.test(relative)
+    const publicIndex = /^src\/(?:index|public|node)\/index\.[cm]?[jt]sx?$/i.test(relative)
+    const conventionalName = conventional.test(relative) || publicIndex ||
+      /^(?:src\/)?[^/]+\/__init__\.py$/i.test(relative)
     if (!entry && !conventionalName && (incoming || !outgoing)) continue
     // Prefer connected source over a workspace's stub that only loads dist.
     // Keep direct root declarations ahead of any filename guesses.
     let score = prefix ? Math.min(8, incoming) : Math.min(10, outgoing) - Math.min(10, incoming)
     if (!prefix) score += 20
+    // A root source entry is a stronger starting point than an unrelated
+    // example website or adapter's index inside a nested package.
+    if (!prefix && /^src\/(?:index|main|app)\.[cm]?[jt]sx?$/i.test(relative) && outgoing) score += 50
+    if (!prefix && publicIndex && outgoing) score += 32
+    if (primary.has(prefix) && conventionalName && outgoing) score += 30
+    if (/^(website|playground|examples?)\//.test(id) && !entry) score -= 45
     if (entry) score += entry.manifest === 'package.json' ? 120 : 32
     if (conventionalName) score += 30
     if (outgoing) score += 18

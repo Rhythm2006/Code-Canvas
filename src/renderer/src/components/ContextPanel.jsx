@@ -31,7 +31,7 @@ function CheckedAnswer({answer,brief,...navigation}) {
     return <>
       <div className="answer-guide">
         <strong>{picks.length ? 'Model-selected evidence' : 'Unknown from this selection'}</strong>
-        <p>Ollama selected source IDs. The wording comes from Code Canvas. Check relevance and any runtime conditions.</p>
+        <p>{picks.length ? brief.local.caveat : 'The model did not select evidence. Check Source answer for possible matches or add the defining file.'}</p>
         {picks.length > 0 && answer.includes('Unknown') && <p>Part of the question remains unanswered.</p>}
       </div>
       <FactList hits={picks} {...navigation} />
@@ -282,7 +282,7 @@ export default function ContextPanel({ initialGoal = 'explain', trace, root, gra
                   onChange={e => { reset(); setGrounded(e.target.checked) }} />
                 Limit Ollama to cited facts or Unknown
               </label>}
-              {brief?.choices?.length === 0 && <div>No matching facts yet. Enable an excerpt or refine your question.</div>}
+              {brief?.choices?.length === 0 && tab === 'preview' && <div>{brief.local.caveat}</div>}
               <small>Review before sharing. Filters can miss secrets. Excerpts follow your question, up to 30 lines per file.</small>
               <div className="context-actions">
                 <button className="ws-primary" disabled={!brief || off || tab !== 'preview'} onClick={() => output('copy')}>Copy preview</button>

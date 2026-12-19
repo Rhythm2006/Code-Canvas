@@ -15,10 +15,15 @@ const maxFiles = 1000
 
 async function scan(root) {
   const paths = []
-  const dirs = ['']
+  // Traverse source directories before tests, docs and examples so a
+  // large support tree cannot consume the entire file budget up front.
+  const dirs = [''], support = []
   let skipped = 0
   let limited = false
-  for (const dir of dirs) {
+  let primaryIndex = 0, supportIndex = 0
+  while (primaryIndex < dirs.length || supportIndex < support.length) {
+    const deferred = primaryIndex === dirs.length
+    const dir = deferred ? support[supportIndex++] : dirs[primaryIndex++]
     let entries
     try {
       entries = await readdir(join(root, dir), { withFileTypes: true })
@@ -31,8 +36,10 @@ async function scan(root) {
       if (skip.has(e.name) || e.isSymbolicLink()) continue
       const id = posix.join(dir, e.name)
       if (e.isDirectory()) {
-        if (dirs.length < 3000) dirs.push(id)
-        else limited = true
+        if (dirs.length + support.length >= 3000) { limited = true; continue }
+        const role = fileRole(id + '/file.ts')
+        if (deferred || role !== 'Source' || e.name === 'website') support.push(id)
+        else dirs.push(id)
       } else if (e.isFile() && (isScript(id) || textFile.test(id)) &&
           !/(^|\/)(package-lock\.json|pnpm-lock\.yaml|.*\.min\.js)$/.test(id)) {
         if (paths.length === maxFiles) return { paths, skipped, limited: true }

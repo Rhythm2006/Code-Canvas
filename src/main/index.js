@@ -509,9 +509,10 @@ ipcMain.handle('fs:writeFile', async (_e, { path: p, content, expected }) => {
 
 ipcMain.handle('fs:exists', async (_e, p) => {
   try {
-    await readFile(safePath(p))
+    await stat(safePath(p))
     return true
-  } catch {
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err
     return false
   }
 })

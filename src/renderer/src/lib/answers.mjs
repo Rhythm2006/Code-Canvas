@@ -14,11 +14,19 @@ export function sourceAnswer(question,refs) {
   const query = question.toLowerCase()
   const direct = /\bre-exports?\b/.test(query) ? 're-export' : /\bimports?\b/.test(query) ? 'import' : null
   const literals = records.filter(r => r.kind === 'literal' && matches(r.key.split('.').at(-1),words))
-  const declarations = records.filter(r => r.kind === 'symbol' && matches(r.key,words))
+  const identifiers = new Set(question.match(/[A-Za-z_$][\w$]*/g))
+  const candidates = records.filter(r => r.kind === 'symbol' && matches(r.key,words))
+  // Prefer exact case for each identifier independently (Chalk vs chalk).
+  const exact = new Set(candidates.filter(r => identifiers.has(r.key)).map(r => r.key.toLowerCase()))
+  const declarations = candidates.filter(r => identifiers.has(r.key) || !exact.has(r.key.toLowerCase()))
   const calls = records.filter(r => r.kind === 'call' && matches(r.key,words))
   const location = /\b(where|declare[ds]?|defined?|defines|exports?|definition|declaration|line)\b/i.test(question)
   const relation = /\b(imports?|imported|depends?|dependencies|links?|connections?|requires?|re-exports?)\b/i.test(question)
   const behavior = /\b(how|why|runs?|execute[ds]?|runtime|reach|browser|when|always|will|happens?)\b/i.test(question)
+  // A symbol or literal with the same name cannot answer a live measurement.
+  if (/\b(right now|in production|at runtime|in the running (?:app|process)|live (?:value|traffic|latency|state)|actual (?:latency|throughput|memory usage)|how (?:often|many times) (?:does|did|is|was))\b/i.test(question)) {
+    return { hits:[], limited:false, caveat:'Unknown from this selection. Saved source cannot establish live values or execution counts. Check runtime logs or a debugger.' }
+  }
   let relevant = []
   if (!question.trim()) relevant = [...trace,...links]
   else if (relation) relevant = links.filter(l => (!direct || direct === l.edgeKind) && matches(l.key,words))

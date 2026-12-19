@@ -121,8 +121,17 @@ export function createResolver(metadata, find, warn) {
   function file(base) {
     if (!base) return
     const stem = base.replace(/\.([mc]?)js(x?)$/, '.$1ts$2')
-    return find(base) || (base !== stem && (find(stem) || find(stem + 'x'))) ||
-      find(base,extensions) || find(posix.join(base,'index'),extensions)
+    const direct = find(base) || (base !== stem && (find(stem) || find(stem + 'x'))) || find(base,extensions)
+    if (direct) return direct
+    // CommonJS directory imports consult main before index. Resolve one
+    // level in the scanned tree only, including a main pointing to a folder.
+    const main = metadata.get(posix.join(base,'package.json'))?.main
+    const target = local(base,main)
+    if (target && target !== base && (base === '.' || target.startsWith(base + '/'))) {
+      const entry = find(target) || find(target,extensions) || find(posix.join(target,'index'),extensions)
+      if (entry) return entry
+    }
+    return find(posix.join(base,'index'),extensions)
   }
   function workspace(pkg, sub, ref) {
     if (!pkg) return
