@@ -2,7 +2,7 @@
 
 # Code Canvas
 
-> A desktop code editor with a drawing canvas layered straight over your code — write a program, then *sketch the explanation on top of it*.
+> Explore a codebase, follow a feature to its source and plan a change in one desktop editor.
 
 Code Canvas is a learning and teaching tool that lives on your machine. The editor and the canvas share **one surface**: the drawing layer sits transparently above the code, so you can annotate a loop, trace variables, or diagram an algorithm right next to the line it belongs to — then export the whole thing as a single image.
 
@@ -10,7 +10,7 @@ Explore a folder in **Graph** to see which files depend on one another, follow b
 
 The editor includes multi-file projects with a file tree, a genuine shell in the output panel that accepts program input, and a runner that compiles and executes **many languages** using the toolchains already installed on your computer.
 
-**[code-canvas-website](https://rhythm2006.github.io/code-canvas-website/)** — the landing page, with the download, install steps and checksums.
+**1.1.0 Beta 1** is a preview for Windows x64 and Apple silicon Macs. See [Install](#install) for verification steps. The [website](https://rhythm2006.github.io/code-canvas-website/) provides the stable release.
 
 ```
 ┌───────────────────────────────────────────────────────────┐
@@ -76,7 +76,9 @@ The editor includes multi-file projects with a file tree, a genuine shell in the
 
 ## Install
 
-The [Desktop builds](https://github.com/Rhythm2006/Code-Canvas/actions/workflows/desktop.yml) GitHub Actions workflow creates separate Windows and macOS artifacts. Choose a successful build for your branch and extract the archive. Older releases may only have a Mac build.
+For beta testing, use a copy of a trusted project and back up its hidden `.sketch` folder. The beta uses the same app name and settings as the stable version. Installing it may replace the existing app.
+
+Download your platform's installer and `SHA256SUMS.txt` from the same release. If reviewing a [Desktop builds](https://github.com/Rhythm2006/Code-Canvas/actions/workflows/desktop.yml) run, extract the matching platform archive first. Stop if the checksum differs.
 
 **Windows** · Run `Code-Canvas-<version>-x64-Setup.exe` and choose an install location. The installer is unsigned, so Windows may display a SmartScreen warning. Verify its SHA-256 against the included checksum before running it.
 
@@ -85,10 +87,10 @@ Get-FileHash .\Code-Canvas-*-x64-Setup.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-**macOS (Apple silicon)** · Download the **Code-Canvas-mac** artifact from a successful Desktop builds run. Extract the ZIP. Open Terminal in the extracted folder and check the DMG first.
+**macOS (Apple silicon)** · Open Terminal in the download folder and verify the DMG.
 
 ```bash
-shasum -a 256 -c SHA256SUMS.txt
+grep -E '  Code-Canvas-.*-arm64\.dmg$' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
 If the check reports `OK`, open the DMG, drag **Code Canvas** into **Applications**, eject the disk image and launch the copy in Applications. To verify the installed bundle, run the following command.

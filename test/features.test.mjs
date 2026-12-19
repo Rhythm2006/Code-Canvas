@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { indexSource } from '../src/renderer/src/lib/retrieval.mjs'
 import { buildGraph } from '../src/main/graph.mjs'
 import { featureIndex, searchFeatures, routesFrom } from '../src/renderer/src/lib/features.mjs'
 
@@ -141,4 +142,18 @@ test('a reassignable exported function with a later replacement stays unresolved
     'app.ts':"import { helper } from './helper'; function run(){ helper() }",
   })
   assert.equal(find(featureIndex(await scan()),'run').outgoing.length,0)
+})
+
+test('TypeScript parameter decorators preserve imports and source facts', async t => {
+  const code = `import { Service } from './service'
+    const timeout = 20
+    export class Client { constructor(@Service private readonly service: Service) {} }`
+  const { scan } = await project(t, {
+    'client.ts': code,
+    'service.ts': 'export function Service() {}',
+  })
+  const graph = await scan()
+  assert.equal(graph.errors, 0)
+  assert.ok(graph.links.some(l => l.source === 'client.ts' && l.target === 'service.ts' && l.kind === 'import'))
+  assert.ok(indexSource('client.ts',code).facts.some(f => f.key === 'timeout' && f.detail === 'timeout = 20'))
 })

@@ -52,6 +52,7 @@ export default function App() {
   const saveTimerRef = useRef(null)
   const pendingDrawing = useRef(false)
   const drawingWrite = useRef(Promise.resolve())
+  const fileWrite = useRef(Promise.resolve())
   const switching = useRef(false)
   const [busy, setBusy] = useState(false)
   const termApiRef = useRef(null)
@@ -181,15 +182,15 @@ export default function App() {
     window.api.detectToolchains().then(setToolchains).catch(() => {})
   }
 
-  const askToSave = (count) => new Promise(resolve => {
+  const askToSave = (count, closing = false) => new Promise(resolve => {
     const finish = choice => {
       setDialog(null)
       resolve(choice)
     }
     setDialog({
       kind: 'confirm',
-      title: 'Switch projects?',
-      message: `Save changes to ${count} file${count === 1 ? '' : 's'} before switching? Drawings save automatically.`,
+      title: closing ? 'Close Code Canvas?' : 'Switch projects?',
+      message: `Save changes to ${count} file${count === 1 ? '' : 's'} before ${closing ? 'closing' : 'switching'}? Drawings save automatically.`,
       confirmLabel: 'Save all',
       onConfirm: () => finish('save'),
       onDiscard: () => finish('discard'),
@@ -210,6 +211,7 @@ export default function App() {
         if (choice === 'cancel') return
         if (choice === 'save') await persistFiles(dirty)
       }
+      await fileWrite.current
       await flushDrawings()
       const res = await window.api.setProjectRoot(dir)
       if (!res) {
@@ -261,7 +263,7 @@ export default function App() {
           for (const p of paths) {
             try {
               const content = await window.api.readFile(p)
-              restored.push({ path: p, name: nameOf(p), content, dirty: false })
+              restored.push({ path: p, name: nameOf(p), content, baseline: { content }, dirty: false })
             } catch {
               /* file was moved/deleted since last time — skip it */
             }
@@ -304,7 +306,7 @@ export default function App() {
   // --- files ----------------------------------------------------------------
   const addTab = (path, name, content) => {
     setFiles((prev) =>
-      prev.some((f) => f.path === path) ? prev : [...prev, { path, name, content, dirty: false }]
+      prev.some((f) => f.path === path) ? prev : [...prev, { path, name, content, baseline: { content }, dirty: false }]
     )
     setActivePath(path)
     setMode('code')
@@ -346,12 +348,46 @@ export default function App() {
     )
   }
 
-  const persistFiles = async (batch) => {
-    for (const file of batch) {
-      await window.api.writeFile(file.path, file.content)
-      // An edit made while the write was pending must stay dirty.
-      setFiles(prev => prev.map(f => f === file ? { ...f, dirty: false } : f))
-      setSaveVersion(v => v + 1)
+  // Edits share their tab's last successful disk snapshot. Serialize writes
+  // so rapid saves cannot finish out of order or conflict with one another.
+  const persistFiles = batch => {
+    const write = fileWrite.current.then(async () => {
+      for (const file of batch) {
+        await window.api.writeFile(file.path, file.content, file.baseline.content)
+        file.baseline.content = file.content
+        setFiles(prev => prev.map(f => f === file ? { ...f, dirty: false } : f))
+        setSaveVersion(v => v + 1)
+      }
+    })
+    fileWrite.current = write.catch(() => {})
+    return write
+  }
+
+  const closeWindow = async () => {
+    if (switching.current || dialog) return false
+    const modal = document.querySelector('dialog[open]')
+    if (modal) {
+      modal.requestClose()
+      return false
+    }
+    switching.current = true
+    setBusy(true)
+    try {
+      const dirty = files.filter(f => f.dirty)
+      if (dirty.length) {
+        const choice = await askToSave(dirty.length,true)
+        if (choice === 'cancel') return false
+        if (choice === 'save') await persistFiles(dirty)
+      }
+      await fileWrite.current
+      await flushDrawings()
+      return true
+    } catch (err) {
+      showError('Could not close Code Canvas',err)
+      return false
+    } finally {
+      switching.current = false
+      setBusy(false)
     }
   }
 
@@ -591,6 +627,7 @@ export default function App() {
   // through this ref rather than capturing the first render's state.
   useEffect(() => {
     actionsRef.current = {
+      closeWindow,
       'new-file': () => (rootRef.current ? newFile(rootRef.current) : openFolder()),
       'open-folder': openFolder,
       save: saveActive,
@@ -606,6 +643,8 @@ export default function App() {
       'clear-terminal': () => termApiRef.current?.clear(),
     }
   })
+
+  useEffect(() => window.api.onCloseRequest(() => actionsRef.current.closeWindow()), [])
 
   // Native menu items arrive here as `menu:action` messages.
   useEffect(() => {

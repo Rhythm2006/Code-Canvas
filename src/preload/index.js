@@ -2,6 +2,16 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 const api = {
   platform: process.platform,
+  onCloseRequest: (check) => {
+    const handler = async (_event, quitting) => {
+      let proceed = false
+      try { proceed = await check() }
+      finally { ipcRenderer.send('window:decision',proceed,quitting) }
+    }
+    ipcRenderer.on('window:closing',handler)
+    ipcRenderer.send('window:ready')
+    return () => ipcRenderer.removeListener('window:closing',handler)
+  },
   // project
   openFolder: () => ipcRenderer.invoke('project:open'),
   setProjectRoot: (dir) => ipcRenderer.invoke('project:setRoot', dir),
@@ -21,7 +31,7 @@ const api = {
   // filesystem (scoped to the open project)
   readDir: (p) => ipcRenderer.invoke('fs:readDir', p),
   readFile: (p) => ipcRenderer.invoke('fs:readFile', p),
-  writeFile: (p, content) => ipcRenderer.invoke('fs:writeFile', { path: p, content }),
+  writeFile: (p, content, expected) => ipcRenderer.invoke('fs:writeFile', { path: p, content, expected }),
   exists: (p) => ipcRenderer.invoke('fs:exists', p),
 
   // file management

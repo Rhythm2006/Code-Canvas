@@ -90,8 +90,33 @@ function createWindow() {
     },
   })
 
-  // Remember window size/position for next launch.
-  win.on('close', () => {
+  // Give the editor a chance to finish writes before closing. Cancel the
+  // original native event while the renderer shows its asynchronous prompt.
+  let ready = false, waiting = false, approved = false
+  const quit = event => requestClose(event,true)
+  function requestClose(event, quitting) {
+    if (!ready || approved || win.webContents.isCrashed()) return
+    event.preventDefault()
+    if (waiting) return
+    waiting = true
+    win.webContents.send('window:closing',quitting)
+  }
+  app.on('before-quit',quit)
+  win.once('closed',() => app.off('before-quit',quit))
+  win.webContents.on('did-start-loading',() => { ready = waiting = false })
+  win.webContents.ipc.on('window:ready',() => { ready = true })
+  win.webContents.ipc.on('window:decision',(_event,proceed,quitting) => {
+    if (!waiting) return
+    waiting = false
+    if (!proceed) return
+    approved = true
+    if (quitting) app.quit()
+    else win.close()
+    approved = false
+  })
+  win.on('close', event => {
+    requestClose(event,false)
+    if (event.defaultPrevented) return
     if (!win.isMinimized() && !win.isFullScreen()) {
       saveSettings({ windowBounds: win.getBounds() })
     }
@@ -252,7 +277,7 @@ if (!gotLock) {
   })
 
   // Make sure no shell/compiler processes are left behind when we quit.
-  app.on('before-quit', () => {
+  app.on('will-quit', () => {
     stopScanner()
     for (const p of ptys.values()) {
       try {
@@ -469,9 +494,15 @@ ipcMain.handle('fs:readDir', async (_e, dir) => {
 
 ipcMain.handle('fs:readFile', async (_e, p) => readFile(safePath(p), 'utf8'))
 
-ipcMain.handle('fs:writeFile', async (_e, { path: p, content }) => {
+ipcMain.handle('fs:writeFile', async (_e, { path: p, content, expected }) => {
   const abs = safePath(p)
-  await mkdir(dirname(abs), { recursive: true })
+  if (typeof expected === 'string') {
+    const disk = await readFile(abs, 'utf8')
+    if (disk === content) return true
+    if (disk !== expected) throw new Error('File changed on disk. Copy your edits, then reopen the file to compare versions.')
+  } else {
+    await mkdir(dirname(abs), { recursive: true })
+  }
   await writeFile(abs, content, 'utf8')
   return true
 })
@@ -497,7 +528,7 @@ ipcMain.handle('fs:createFile', async (_e, { dir, name }) => {
     /* ENOENT = good, it doesn't exist yet */
   }
   await mkdir(dirname(abs), { recursive: true })
-  await writeFile(abs, '', 'utf8')
+  await writeFile(abs, '', { encoding:'utf8', flag:'wx' })
   return uiPath(abs)
 })
 

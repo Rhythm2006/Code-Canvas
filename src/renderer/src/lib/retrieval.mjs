@@ -37,7 +37,7 @@ function name(node) {
 function statements(id,text) {
   if (!/\.[cm]?[jt]sx?$/i.test(id)) return []
   const plugins = []
-  if (/\.[cm]?tsx?$/i.test(id)) plugins.push('typescript')
+  if (/\.[cm]?tsx?$/i.test(id)) plugins.push('typescript','decorators-legacy')
   if (!/\.[cm]?ts$/i.test(id)) plugins.push('jsx')
   const ast = parse(text,{ sourceType:'unambiguous', plugins, attachComment:false })
   const facts = []

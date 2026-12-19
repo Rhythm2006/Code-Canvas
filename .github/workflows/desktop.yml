@@ -22,7 +22,7 @@ jobs:
         include:
           - os: windows-latest
             platform: win
-            executable: release/win-unpacked/Code Canvas.exe
+            executable: release/installed/Code Canvas.exe
           - os: macos-latest
             platform: mac
             executable: release/installed/Code Canvas.app/Contents/MacOS/Code Canvas
@@ -37,6 +37,17 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist:${{ matrix.platform }}
+      - name: Install the Windows setup executable for testing
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem 'release/Code-Canvas-*-x64-Setup.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one Windows installer' }
+          $destination = Join-Path $PWD 'release\installed'
+          # NSIS requires the installation directory to be the final argument.
+          $process = Start-Process -FilePath $setup[0].FullName -ArgumentList '/S', "/D=$destination" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
+          if (!(Test-Path "$destination\Code Canvas.exe")) { throw 'Installed executable missing' }
       - name: Verify DMG and install the Mac app for testing
         if: runner.os == 'macOS'
         shell: bash

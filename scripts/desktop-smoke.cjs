@@ -596,8 +596,38 @@ async function testDesktop() {
     await page.getByText('Verify tax rules',{exact:true}).first().waitFor()
     console.log('Change plan, link evidence, scoped preview, task selection and prerequisite persistence passed.')
 
+    await button('Code').click()
+    await page.locator('.file-tree').getByText('other.js', { exact: true }).click()
+    const edited = join(other, 'other.js')
+    const requestClose = () => app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close() })
+    await edit('// keep on close')
+    await requestClose()
+    await modal.getByText('Cancel', { exact: true }).click()
+    assert.equal(await readFile(edited, 'utf8'), '// original')
+
+    await writeFile(edited, '// external change')
+    await requestClose()
+    await modal.getByText('Save all').click()
+    await modal.getByText('Could not close Code Canvas').waitFor()
+    await modal.getByText(/File changed on disk/).waitFor()
+    await modal.getByText('OK', { exact: true }).click()
+    assert.equal(await readFile(edited, 'utf8'), '// external change')
+
+    await writeFile(edited, '// original')
+    await app.evaluate(({ app }) => { app.quit() })
+    const closed = page.waitForEvent('close')
+    await modal.getByText('Save all').click()
+    await closed
+    assert.equal(await readFile(edited, 'utf8'), '// keep on close')
+    console.log('Window close cancellation, external edits and save before quit passed.')
   } finally {
-    await app?.close()
+    // A failed assertion must not leave the test waiting on a save dialog.
+    if (app && app.windows().some(p => !p.isClosed())) {
+      await app.evaluate(({ BrowserWindow }) => {
+        for (const win of BrowserWindow.getAllWindows()) win.destroy()
+      }).catch(() => {})
+    }
+    await app?.close().catch(() => {})
     await rm(profile, { recursive: true, force: true, maxRetries: 3 })
   }
 }

@@ -5,6 +5,14 @@ All notable changes to Code Canvas are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.1.0-beta.1 — Unreleased
+
+- Explore project structure on Windows x64 and Apple silicon Macs. Select a connection to open its source, trace a feature across files, or inspect what depends on a file.
+- Turn a proposed change into a reviewable plan with linked files, tests and task prerequisites. Keep notes and diagrams alongside the project.
+- Preview cited project context offline. Source excerpts and the local Ollama integration are optional.
+- Recognize TypeScript constructor parameter decorators in the graph and source evidence.
+- Prompt before closing with unsaved edits. Check for external file changes before saving and wait for pending saves and drawings on normal quit.
+
 ## [1.0.0] — 2026-10-18
 
 First public release. A desktop code editor with a drawing canvas layered
