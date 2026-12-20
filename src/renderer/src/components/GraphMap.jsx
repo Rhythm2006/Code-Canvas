@@ -77,7 +77,7 @@ export default function GraphMap(props) {
 // owns its children and reconciles them on return, including edited links.
 const PageMarks = memo(function PageMarks({ active, children }) {
   return active ? children : null
-}, (_, next) => !next.active)
+}, (previous, next) => !next.active && previous.source === next.source)
 
 function Marks({ model: props, motion }) {
   const { nodes, selection, impact, analysis, route, options } = props
@@ -145,7 +145,7 @@ function MapSurface(props) {
       </defs>
       <g className="graph-world" ref={world}>
         {paged && createPortal(
-          <PageMarks active={active}><Marks model={props} motion={motion} /></PageMarks>, layer
+          <PageMarks active={active} source={props.allNodes}><Marks model={props} motion={motion} /></PageMarks>, layer
         )}
         {!active && <Marks model={props} motion={motion} />}
       </g>

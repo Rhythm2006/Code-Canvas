@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['feature/phase-9-1-performance']
-    paths: ['.github/workflows/large-projects.yml', 'scripts/benchmark-readiness.mjs', 'src/main/graph.mjs']
+    paths: ['.github/workflows/large-projects.yml', 'scripts/benchmark-readiness.mjs', 'scripts/benchmark-progressive.mjs', 'src/main/graph.mjs']
 
 permissions:
   contents: read
@@ -21,6 +21,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Verify five incremental scans through 50,001 files
+        run: node scripts/benchmark-progressive.mjs
       # Read pinned snapshots as data. Never install or execute their code.
       - uses: actions/checkout@v4
         with:

@@ -314,3 +314,15 @@
 .graph-pages small { color: #c7c5d2; }
 .graph-pages button { padding: 1px 9px; font-size: 16px; }
 .graph-target-filter { width: 100%; box-sizing: border-box; margin-bottom: 6px; }
+
+.graph-expansion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 16px;
+  color: #cccbd8;
+  background: #24232a;
+  font-size: 12px;
+}
+.graph-expansion button { padding: 3px 8px; }

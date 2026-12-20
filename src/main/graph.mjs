@@ -13,7 +13,8 @@ export { layout }
 
 const skip = new Set([...IGNORED, 'build', 'release', 'target', 'coverage', '.next', '__pycache__', '.venv', 'venv', 'vendor'])
 const textFile = /\.(?:py|md|mdx|markdown|css|scss|html?|json|ya?ml|c|cc|cpp|cxx|hpp|h|java|go|rs|rb|php|sh|txt|sql|xml|toml|vue|svelte)$/i
-const maxFiles = 12000
+const filesPerStep = 12000
+const maxSteps = 5
 const maxLinks = 100000
 const maxReferences = 125000
 const detailBytes = 24 * 1024 * 1024
@@ -93,7 +94,8 @@ async function refreshBodies(root, cache, paths, stats, stateKey) {
   return graph
 }
 
-async function scan(root) {
+async function scan(root, step) {
+  const maxFiles = filesPerStep * step
   const paths = []
   // Traverse source directories before tests, docs and examples so a
   // large support tree cannot consume the entire file budget up front.
@@ -116,7 +118,7 @@ async function scan(root) {
       if (skip.has(e.name) || e.isSymbolicLink()) continue
       const id = dir ? dir + '/' + e.name : e.name
       if (e.isDirectory()) {
-        if (dirs.length + support.length >= 3000) { limited = true; continue }
+        if (dirs.length + support.length >= 3000 * step) { limited = true; continue }
         const role = fileRole(id + '/file.ts')
         if (deferred || role !== 'Source' || e.name === 'website') support.push(id)
         else dirs.push(id)
@@ -177,11 +179,16 @@ function references(id, text, find, uniqueName, link) {
 
 // Each worker owns one project's extracted facts and, for clean large maps,
 // one validated result. No syntax trees are retained.
-export async function buildGraph(root, state, cache = {}, withFeatures = false) {
+export async function buildGraph(root, state, cache = {}, withFeatures = false, step = 1) {
+  if (!Number.isInteger(step) || step < 1 || step > maxSteps) throw new RangeError('Invalid scan step.')
   const previous = cache.root === root ? cache.files : null
   const files = new Map()
   const stats = { reads: 0, parses: 0, cacheHits: 0, layoutReused: false }
-  const result = await scan(root)
+  const result = await scan(root, step)
+  // Only discovery limits can be relieved by expanding. A symbol, byte
+  // or reference limit must never advertise a misleading "scan more".
+  const expansion = result.limited && step < maxSteps
+    ? { step:step + 1, fileLimit:filesPerStep * (step + 1) } : null
   const { paths } = result
   const fileStats = await statFiles(root, paths)
   const eligible = paths.length > pageSize && !withFeatures && !result.limited && !result.skipped
@@ -366,7 +373,7 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
     : layout(paths, links, state.positions, frames)
   Object.assign(cache, { root, files, layoutKey, nodes, pins })
   const coverage = { analyzed: Object.keys(revisions).length, linksOnly: linksOnlyCount }
-  const graph = { coverage, features, packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
+  const graph = { expansion, coverage, features, packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
     configIssues: [...configIssues], errors, skipped: result.skipped, limited: result.limited }
   if (eligible && !graph.limited && !graph.errors && !graph.skipped && !graph.configIssues.length) {
     cache.snapshot = { graph, stats:fileStats, paths, bytes, symbolCount:24000 - remainingSymbols, stateKey }

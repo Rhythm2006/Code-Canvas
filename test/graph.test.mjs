@@ -409,3 +409,12 @@ test('large body edits reuse verified links and invalidate on imports, paths, me
   assert.equal(pinned.links[0].kind,'manual')
   assert.ok((await buildGraph(root,state,cache,true)).features.files['src/renamed.ts'])
 })
+
+test('scan steps stay bounded and require a valid positive integer', async t => {
+  const root = await project(t, { 'a.ts':'export const value=1' })
+  const state = { positions:{}, links:[] }
+  for (const step of [0,-1,6,1.5,'3',null]) {
+    await assert.rejects(buildGraph(root,state,{},false,step),RangeError)
+  }
+  assert.equal((await buildGraph(root,state,{},false,5)).expansion,null)
+})

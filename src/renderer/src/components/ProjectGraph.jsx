@@ -74,6 +74,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [depth, setDepth] = useState(saved.depth ?? Number.MAX_SAFE_INTEGER)
   const inspector = useRef(null)
   const [graph, setGraph] = useState(empty)
+  const [scanStep, setScanStep] = useState(saved.scanStep ?? 1)
   const launchBoard = useRef(saved.launchBoard)
   const [book, setBook] = useState(null)
   const [board, setBoard] = useState(null)
@@ -90,15 +91,15 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [options, setOptions] = useState(saved.options ?? { colors: false, arrows: false })
   const camera = useRef(saved.camera?.current ?? null)
   useLayoutEffect(() => {
-    viewRef.current = { root, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace }
-  }, [root, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace])
+    viewRef.current = { root, scanStep, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace }
+  }, [root, scanStep, contextIds, selection, local, isolated, camera, options, overview, feature, change, architecture, inspection, expanded, symbol, impact, depth, trace])
 
   useEffect(() => {
     let current = true
     setLoading(true)
     setError('')
     Promise.all([
-      window.api.scanGraph(root, withFeatures),
+      window.api.scanGraph(root, withFeatures, scanStep),
       window.api.loadWorkspace(root).catch(err => ({ error: err.message })),
     ]).then(([data, result]) => {
       if (!current) return
@@ -119,7 +120,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     }).catch(err => current && setError(err.message))
       .finally(() => current && setLoading(false))
     return () => { current = false }
-  }, [root, version, withFeatures])
+  }, [root, version, withFeatures, scanStep])
 
   // Pick up files exported from another tool while Code Canvas was in the background.
   useEffect(() => {
@@ -289,7 +290,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     (graph.limited || graph.skipped > 0 || graph.errors > 0) && graph.coverage &&
       `Partial map · Checked links in ${graph.coverage.analyzed} of ${graph.nodes.length} listed files`,
     graph.coverage?.linksOnly > 0 && `${graph.coverage.linksOnly} files have links only, without symbols`,
-    graph.limited && 'Scan limit reached. Open a smaller folder for more detail.',
+    graph.limited && !graph.expansion && 'Scan limit reached. Open a smaller folder for more detail.',
     graph.nodes.some(n => /\.(go|rs|java|vue|svelte|php|rb)$/i.test(n.id)) &&
       'Some files are shown without import analysis. Use manual links for unsupported languages.',
     graph.unresolved > 0 && `${graph.unresolved} unresolved local imports`,
@@ -318,6 +319,13 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         <button disabled={loading} onClick={() => setContextOpen(true)}>AI context{contextIds.length ? ' · ' + contextIds.length : ''}</button>
         <button onClick={onRefresh} disabled={loading} title="Scan saved files again">↻ Refresh</button>
       </div>
+      {graph.expansion && <div className="graph-expansion" role="status">
+        <span>{loading ? 'Checking more files…' : 'More files or folders are outside this map.'}</span>
+        <button disabled={loading} onClick={() => {
+          if (scanStep === graph.expansion.step) onRefresh()
+          else setScanStep(graph.expansion.step)
+        }}>Scan up to {graph.expansion.fileLimit.toLocaleString('en-US')} files</button>
+      </div>}
       {notice && (graph.missingImports?.length || graph.configIssues?.length
         ? <details className="graph-notice scan-details" key={version}>
           <summary>{notice} · Inspect</summary>

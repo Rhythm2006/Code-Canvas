@@ -138,6 +138,24 @@ async function benchmark(count, rounds) {
       peakMiB:Math.max(...rss), finalMiB:rss.at(-1), finalHeapMiB:cycles.at(-1).heapMiB,
       fps:Math.round(1000*gaps.length/gaps.reduce((a,b) => a+b,0)), p95FrameMs:percentile(gaps,.95),
       stallsOver100ms:gaps.filter(ms => ms > 100).length, errors }))
+    if (count === 10001) {
+      // Extend after timing, so the existing 100-cycle test stays comparable.
+      for (let i=0; i<2000; i++) {
+        await writeFile(join(root,'zzz'+String(i).padStart(4,'0')+'.ts'),"import './item0'")
+      }
+      await page.getByTitle('Scan saved files again',{exact:true}).click()
+      await page.getByRole('button',{name:'Scan up to 24,000 files'}).click()
+      await page.getByText('12001 files · 31993 links',{exact:true}).waitFor()
+      assert.equal(await page.locator('.graph-expansion').count(),0)
+      await page.locator('.graph-search input').fill('zzz1999.ts')
+      await page.locator('.graph-search input').press('Enter')
+      await page.locator('[data-node="zzz1999.ts"]').waitFor({state:'attached'})
+      await toggle('Focus')
+      await settled()
+      assert.equal(await page.locator('[data-node="item0.ts"]').count(),1)
+      assert.equal(await page.locator('.graph-edge').count(),1)
+      console.log('Verified graph expansion and cross-page focus at 12001 files')
+    }
     assert.deepEqual(errors,[])
   } finally {
     await app?.close()
