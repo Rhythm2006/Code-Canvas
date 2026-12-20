@@ -376,3 +376,36 @@ test('a large script tree preserves links beyond the detail budget and refreshes
   assert.equal(smaller.symbols['target.ts'][0].name,'value')
   assert.equal(smaller.links[0].occurrences[0].bindings[0].name,'value')
 })
+
+test('large body edits reuse verified links and invalidate on imports, paths, metadata and pins', async t => {
+  const files = Object.fromEntries(Array.from({length:180},(_,i) => ['src/p'+i+'.ts','export const v = 0']))
+  files['tsconfig.json'] = '{"compilerOptions":{"paths":{"@lib":["./src/p1"]}}}'
+  files['src/main.ts'] = "import '@lib'\nexport const before = 1"
+  const root = await project(t,files)
+  const cache = {}, state = { positions:{}, links:[] }
+  const run = () => buildGraph(root,state,cache)
+  const first = await run()
+  assert.equal(first.links[0].target,'src/p1.ts')
+  await writeFile(join(root,'src/main.ts'),"import '@lib'\nexport const after = 2026")
+  await writeFile(join(root,'src/p1.ts'),'export const another = 2')
+  const next = await run()
+  assert.equal(next.links,first.links)
+  assert.equal(next.stats.parses,2)
+  assert.equal(next.symbols['src/main.ts'][0].name,'after')
+  assert.equal(first.symbols['src/main.ts'][0].name,'before')
+  assert.notEqual(next.revisions['src/p1.ts'],first.revisions['src/p1.ts'])
+  await writeFile(join(root,'tsconfig.json'),'{"compilerOptions":{"paths":{"@lib":["./src/p2"]}}}')
+  assert.equal((await run()).links[0].target,'src/p2.ts')
+  await writeFile(join(root,'src/main.ts'),"// body\nimport './p3'")
+  const changed = await run()
+  assert.equal(changed.links[0].target,'src/p3.ts')
+  assert.equal(changed.links[0].occurrences[0].startLineNumber,2)
+  await rename(join(root,'src/p3.ts'),join(root,'src/renamed.ts'))
+  assert.equal((await run()).unresolved,1)
+  state.positions['src/main.ts'] = {x:99,y:-9}
+  state.links.push({source:'src/main.ts',target:'src/renamed.ts'})
+  const pinned = await run()
+  assert.equal(pinned.nodes.find(n => n.id==='src/main.ts').x,99)
+  assert.equal(pinned.links[0].kind,'manual')
+  assert.ok((await buildGraph(root,state,cache,true)).features.files['src/renamed.ts'])
+})

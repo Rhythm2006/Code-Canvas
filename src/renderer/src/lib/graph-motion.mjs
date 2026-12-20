@@ -1,5 +1,7 @@
 import { edgeOffsets, edgePath, fitGraph, visibleLabels, zoomAt } from './graph-geometry.mjs'
 
+import { pageSize } from '../../../shared/graph-page.mjs'
+
 const mix = (a, b, t) => t === 1 ? b : a + (b - a) * t
 
 // React owns the graph and inspector. This controller owns just the mounted
@@ -63,6 +65,9 @@ export function graphMotion(svg, camera) {
 
   function update(next) {
     const first = !points.size && next.nodes.length
+    // A page and a local focus have different coordinate spaces. Fit the
+    // new space once instead of animating every path between unrelated layouts.
+    const switchSpace = model && next.allNodes?.length > pageSize && model.filtered !== next.filtered
     const old = points
     const oldModel = model
     model = next
@@ -94,7 +99,7 @@ export function graphMotion(svg, camera) {
       // transitions before a busy page overwhelms the compositor.
       const dense = points.size + 2 * edges.length > 600
       svg.toggleAttribute('data-dense', dense)
-      const animate = !reduced.matches && !dense
+      const animate = !switchSpace && !reduced.matches && !dense
       if (animate && first && !camera.current && next.frames?.length && !next.filtered) {
         motion = { start: performance.now(), duration: 850, frames: next.frames }
       } else if (animate && next.nodes.some(n => {
@@ -129,7 +134,7 @@ export function graphMotion(svg, camera) {
           x: target.x + shift(x, svg.clientWidth), y: target.y + shift(y, svg.clientHeight) }
       }
     }
-    if (!view || first) {
+    if (!view || first || switchSpace) {
       view = target
       // Set the first camera before the browser can paint at the origin.
       world.setAttribute('transform', 'translate(' + view.x + ' ' + view.y + ') scale(' + view.k + ')')

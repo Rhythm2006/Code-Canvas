@@ -51,6 +51,30 @@ async function benchmark(count, rounds) {
     assert.equal(await page.locator('[data-node="item0.ts"]').count(),0)
     await page.getByRole('button',{name:'Previous map page'}).click()
     await settled()
+    // Compare with the runner's idle frame cadence. Keep the original
+    // 100-cycle measurement independent of the zoom probe below.
+    const frameProbe = async zoom => page.evaluate(async moving => {
+      const svg = document.querySelector('.graph-map')
+      const box = svg.getBoundingClientRect()
+      const world = svg.querySelector('.graph-world')
+      const transforms = new Set()
+      const frames = []
+      for (let i = 0; i <= 60; i++) {
+        frames.push(await new Promise(resolve => requestAnimationFrame(resolve)))
+        transforms.add(world.getAttribute('transform'))
+        if (moving && i < 60) svg.dispatchEvent(new WheelEvent('wheel', {
+          deltaY:i < 30 ? -8 : 8, clientX:box.left+box.width/2, clientY:box.top+box.height/2,
+          cancelable:true, bubbles:true,
+        }))
+      }
+      return { fps: Math.round(60000 / (frames.at(-1)-frames[0])), transforms:transforms.size }
+    },zoom)
+    const idle = await frameProbe(false)
+    const zoom = await frameProbe(true)
+    assert.ok(zoom.transforms > 5, 'zoom must move the actual map')
+    await settled()
+    await page.getByTitle('Fit all visible files',{exact:true}).click()
+    await settled()
     const initialMiB = await memory()
     const heap = () => page.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 1048576))
     const initialHeapMiB = await heap()
@@ -78,6 +102,7 @@ async function benchmark(count, rounds) {
       await settled()
       const searchMs = Math.round(performance.now() - start)
       assert.equal(await page.locator('[data-node="' + name + '"]').count(),1)
+      const retained = await page.locator('[data-node="' + name + '"]').elementHandle()
       await toggle('Focus')
       await settled()
       assert.equal(await page.locator('[data-node]').count(),7)
@@ -89,9 +114,11 @@ async function benchmark(count, rounds) {
       assert.deepEqual(edges,[0,1,2,3,4,5])
       await toggle('All files')
       await settled()
+      assert.equal(await retained.evaluate(node => node.isConnected),true)
+      await retained.dispose()
       await page.getByTitle('Clear selection',{exact:true}).click()
       await settled()
-      const mounted = await page.locator('.graph-world > g').count()
+      const mounted = await page.locator('.graph-world [data-node], .graph-world .graph-edge').count()
       assert.ok(mounted <= pageSize + edgeLimit)
       assert.equal(await page.locator('[data-node]').count(),pageSize)
       const sample = { searchMs, workingSetMiB:await memory(), heapMiB:await heap() }
@@ -106,7 +133,7 @@ async function benchmark(count, rounds) {
     const percentile = (list, p) => Math.round([...list].sort((a,b) => a-b)[Math.ceil(list.length*p)-1])
     const times = cycles.map(c => c.searchMs)
     const rss = cycles.map(c => c.workingSetMiB)
-    console.log('Graph results', JSON.stringify({ count, rounds, graphMs, initialMiB, initialHeapMiB,
+    console.log('Graph results', JSON.stringify({ count, rounds, graphMs, idle, zoom, initialMiB, initialHeapMiB,
       medianSearchMs:percentile(times,.5), p95SearchMs:percentile(times,.95),
       peakMiB:Math.max(...rss), finalMiB:rss.at(-1), finalHeapMiB:cycles.at(-1).heapMiB,
       fps:Math.round(1000*gaps.length/gaps.reduce((a,b) => a+b,0)), p95FrameMs:percentile(gaps,.95),

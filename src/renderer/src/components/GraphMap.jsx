@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { graphPage, pageSize } from '../../../shared/graph-page.mjs'
 import { labels, statusColors } from '../../../shared/tasks.mjs'
 import { edgeId, edgeLabel } from './GraphEdges'
@@ -71,8 +72,55 @@ export default function GraphMap(props) {
   </>
 }
 
+// Retain at most one bounded Files page while showing its neighborhood.
+// The detached SVG group has no event targets in the document. React still
+// owns its children and reconciles them on return, including edited links.
+const PageMarks = memo(function PageMarks({ active, children }) {
+  return active ? children : null
+}, (_, next) => !next.active)
+
+function Marks({ model: props, motion }) {
+  const { nodes, selection, impact, analysis, route, options } = props
+  return <>
+    <Connections captions={props.captions} links={props.links} inspected={props.inspected} route={route} onInspect={props.onInspect} />
+    {nodes.map(node => {
+      const { id, label, r, folder, custom, tint, caption } = node
+      const state = !impact && props.fileStates?.get(id)
+      const name = caption || (custom ? label : id)
+      const color = !impact ? options.colors ? colors[category(id)] : '#a5a4ad'
+        : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
+        : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
+      return <g key={id} data-node={id} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={name} tabIndex={0}
+        aria-pressed={selection === id} data-route={route.has(id) || undefined} style={{ '--dot': tint || color }}
+        onPointerEnter={() => motion.current.hover(id)} onPointerLeave={() => motion.current.hover(null)}
+        onFocus={() => motion.current.hover(id)} onBlur={() => motion.current.hover(null)}
+        onKeyDown={e => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(id) }
+        }}>
+        <title>{state ? name + ' · Tasks · ' + labels[state] : name}</title>
+        {state && <circle data-task-status={state} r={r + 7} fill="none" stroke={statusColors[state]}
+          strokeWidth="1.75" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+        <circle r={r} stroke="transparent" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="transparent" />
+        <circle className="node-ring" r={r + 4} />
+        <circle className="node-dot" r={r} />
+        {folder && <path className="arch-folder" d="M-8 -6H-2L0 -4H8V6H-8Z" transform={'scale(' + r / 15 + ')'} />}
+        <text y={r} dy="1.22em" textAnchor="middle">{label}</text>
+      </g>
+    })}
+  </>
+}
+
 function MapSurface(props) {
-  const { nodes, selection, impact, analysis, route, camera, hidden, loading, options, onOptions } = props
+  const { nodes, impact, camera, hidden, loading, options, onOptions } = props
+  const world = useRef(null)
+  const [layer] = useState(() => document.createElementNS('http://www.w3.org/2000/svg', 'g'))
+  const paged = props.allNodes?.length > pageSize
+  const active = paged && !props.filtered
+  useLayoutEffect(() => {
+    if (!active) return
+    world.current.appendChild(layer)
+    return () => layer.remove()
+  }, [active, layer])
   const [settings, setSettings] = useState(false)
   const svg = useRef(null)
   const motion = useRef(null)
@@ -95,32 +143,11 @@ function MapSurface(props) {
           <path d="M0 0L8 4L0 8Z" fill="context-stroke" />
         </marker>
       </defs>
-      <g className="graph-world">
-        <Connections captions={props.captions} links={props.links} inspected={props.inspected} route={route} onInspect={props.onInspect} />
-        {nodes.map(node => {
-          const { id, label, r, folder, custom, tint, caption } = node
-          const state = !impact && props.fileStates?.get(id)
-          const name = caption || (custom ? label : id)
-          const color = !impact ? options.colors ? colors[category(id)] : '#a5a4ad'
-            : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
-            : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
-          return <g key={id} data-node={id} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={name} tabIndex={0}
-            aria-pressed={selection === id} data-route={route.has(id) || undefined} style={{ '--dot': tint || color }}
-            onPointerEnter={() => motion.current.hover(id)} onPointerLeave={() => motion.current.hover(null)}
-            onFocus={() => motion.current.hover(id)} onBlur={() => motion.current.hover(null)}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(id) }
-            }}>
-            <title>{state ? name + ' · Tasks · ' + labels[state] : name}</title>
-            {state && <circle data-task-status={state} r={r + 7} fill="none" stroke={statusColors[state]}
-              strokeWidth="1.75" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
-            <circle r={r} stroke="transparent" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="transparent" />
-            <circle className="node-ring" r={r + 4} />
-            <circle className="node-dot" r={r} />
-            {folder && <path className="arch-folder" d="M-8 -6H-2L0 -4H8V6H-8Z" transform={'scale(' + r / 15 + ')'} />}
-            <text y={r} dy="1.22em" textAnchor="middle">{label}</text>
-          </g>
-        })}
+      <g className="graph-world" ref={world}>
+        {paged && createPortal(
+          <PageMarks active={active}><Marks model={props} motion={motion} /></PageMarks>, layer
+        )}
+        {!active && <Marks model={props} motion={motion} />}
       </g>
     </svg>
     {!hidden && <>

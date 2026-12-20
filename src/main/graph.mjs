@@ -1,6 +1,7 @@
 import { fileRole } from '../shared/file-role.mjs'
 import { projectHints } from './project-hints.mjs'
-import { readFile, readdir, lstat } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
+import { lstat } from 'node:fs'
 import { posix, join } from 'node:path'
 import { analyzeScript, isScript, revisionOf } from './script-analysis.mjs'
 import { pageSize } from '../shared/graph-page.mjs'
@@ -18,14 +19,78 @@ const maxReferences = 125000
 const detailBytes = 24 * 1024 * 1024
 const extraScriptBytes = 128 * 1024 * 1024
 
-// Overlap filesystem round trips, preserving scan order and byte budgets.
-// Resolve every operation in a batch before consuming individual results.
-async function* statFiles(root, paths) {
-  for (let i = 0; i < paths.length; i += 32) {
-    const batch = paths.slice(i, i + 32)
-    const stats = await Promise.allSettled(batch.map(id => lstat(join(root, id), { bigint: true })))
-    for (const [index, source] of batch.entries()) yield [source, stats[index]]
+// Keep a fixed number of native requests in flight. A slow stat no longer
+// stalls an entire batch. Do not depend on lossy filesystem notifications.
+function statFiles(root, paths) {
+  return new Promise(resolve => {
+    const stats = new Map()
+    let cursor = 0
+    function next() {
+      if (cursor >= paths.length) return
+      const id = paths[cursor++]
+      lstat(join(root, id), { bigint: true }, (error, info) => {
+        stats.set(id, error ? { error } : {
+          file: info.isFile(), size: Number(info.size), modified: Number(info.mtimeMs),
+          stamp: info.ino + ':' + info.size + ':' + info.mtimeNs + ':' + info.ctimeNs,
+        })
+        if (stats.size === paths.length) resolve(stats)
+        else next()
+      })
+    }
+    if (!paths.length) resolve(stats)
+    for (let i = 0; i < Math.min(64, paths.length); i++) next()
+  })
+}
+
+// Reuse a verified graph only for edits that preserve every import and its
+// exact source location. A changed path, config, parser mode or budget falls
+// back to normal resolution. All metadata is checked again on every scan.
+async function refreshBodies(root, cache, paths, stats, stateKey) {
+  const snapshot = cache.snapshot
+  if (!snapshot || !cache.layoutKey || snapshot.stateKey !== stateKey ||
+      snapshot.paths.length !== paths.length) return
+  const changed = []
+  let bytes = snapshot.bytes, symbolCount = snapshot.symbolCount
+  for (let i = 0; i < paths.length; i++) {
+    const id = paths[i]
+    if (snapshot.paths[i] !== id) return
+    const stat = stats.get(id)
+    const old = snapshot.stats.get(id)
+    if (!stat.file || !old.file) return
+    if (stat.stamp === old.stamp) continue
+    const entry = cache.files.get(id)
+    if (!entry?.analysis || stat.size > 512 * 1024 || changed.length >= 32) return
+    bytes += stat.size - old.size
+    changed.push(id)
   }
+  if (bytes > detailBytes) return
+  const updates = new Map()
+  for (const id of changed) {
+    const previous = cache.files.get(id).analysis
+    let analysis
+    try {
+      const text = await readFile(join(root,id),'utf8')
+      if (text.includes('\0')) return
+      analysis = analyzeScript(id,text)
+    } catch { return } // The normal scan reports parse and I/O errors.
+    if (analysis.invalid || analysis.computed !== previous.computed ||
+        JSON.stringify(analysis.refs) !== JSON.stringify(previous.refs)) return
+    symbolCount += analysis.symbols.length - previous.symbols.length
+    updates.set(id, analysis)
+  }
+  if (symbolCount > 24000) return
+  const old = snapshot.graph
+  const graph = { ...old, modified:{...old.modified}, revisions:{...old.revisions}, symbols:{...old.symbols},
+    stats:{ reads:changed.length, parses:changed.length, cacheHits:cache.files.size - changed.length, layoutReused:true } }
+  for (const [id,analysis] of updates) {
+    const stat = stats.get(id)
+    cache.files.set(id, { stamp:stat.stamp + ':false', analysis })
+    graph.modified[id] = stat.modified
+    graph.revisions[id] = analysis.revision
+    graph.symbols[id] = analysis.symbols
+  }
+  cache.snapshot = { graph, stats, paths, bytes, symbolCount, stateKey }
+  return graph
 }
 
 async function scan(root) {
@@ -49,7 +114,7 @@ async function scan(root) {
     }
     for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       if (skip.has(e.name) || e.isSymbolicLink()) continue
-      const id = posix.join(dir, e.name)
+      const id = dir ? dir + '/' + e.name : e.name
       if (e.isDirectory()) {
         if (dirs.length + support.length >= 3000) { limited = true; continue }
         const role = fileRole(id + '/file.ts')
@@ -110,14 +175,22 @@ function references(id, text, find, uniqueName, link) {
   }
 }
 
-// Each project worker owns one cache. Keep extracted facts, never Babel
-// trees or resolved targets. Rebuilding the map drops deleted files.
+// Each worker owns one project's extracted facts and, for clean large maps,
+// one validated result. No syntax trees are retained.
 export async function buildGraph(root, state, cache = {}, withFeatures = false) {
   const previous = cache.root === root ? cache.files : null
   const files = new Map()
   const stats = { reads: 0, parses: 0, cacheHits: 0, layoutReused: false }
   const result = await scan(root)
   const { paths } = result
+  const fileStats = await statFiles(root, paths)
+  const eligible = paths.length > pageSize && !withFeatures && !result.limited && !result.skipped
+  const stateKey = eligible ? JSON.stringify([state.positions, state.links]) : null
+  if (eligible && previous && cache.snapshot) {
+    const updated = await refreshBodies(root, cache, paths, fileStats, stateKey)
+    if (updated) return updated
+  }
+  cache.snapshot = null
   const byName = new Map()
   const ids = new Map()
   const key = id => process.platform === 'win32' ? id.toLowerCase() : id
@@ -153,16 +226,15 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
   // Read configuration first. Recreate resolution from cached facts on every
   // scan so edits to paths or manifests never require reparsing importers.
   const ordered = [...paths.filter(isMetadata), ...paths.filter(id => !isMetadata(id))]
-  for await (const [source, stat] of statFiles(root, ordered)) {
+  for (const source of ordered) {
     const config = isMetadata(source)
-    const file = join(root, source)
     try {
-      if (stat.status === 'rejected') throw stat.reason
-      const info = stat.value
-      modified[source] = Number(info.mtimeMs)
+      const info = fileStats.get(source)
+      if (info.error) throw info.error
+      modified[source] = info.modified
       if (!config && !isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
-      const size = Number(info.size)
-      if (!info.isFile() || size > 512 * 1024) {
+      const size = info.size
+      if (!info.file || size > 512 * 1024) {
         result.skipped++
         continue
       }
@@ -179,7 +251,7 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
         extraBytes += size
         if (features) features.limited = true
       } else bytes += size
-      const stamp = [info.ino, size, info.mtimeNs, info.ctimeNs, linksOnly].join(':')
+      const stamp = info.stamp + ':' + linksOnly
       const wantsFeatures = withFeatures && isScript(source) && fileRole(source) === 'Source'
       const trace = wantsFeatures && !linksOnly && featureBudget > 0
       if (wantsFeatures && !trace) features.limited = true
@@ -188,7 +260,7 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
         stats.cacheHits++
       } else {
         stats.reads++
-        const text = await readFile(file, 'utf8')
+        const text = await readFile(join(root, source), 'utf8')
         if (text.includes('\0')) { result.skipped++; continue }
         if (config) {
           try {
@@ -294,6 +366,10 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
     : layout(paths, links, state.positions, frames)
   Object.assign(cache, { root, files, layoutKey, nodes, pins })
   const coverage = { analyzed: Object.keys(revisions).length, linksOnly: linksOnlyCount }
-  return { coverage, features, packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
+  const graph = { coverage, features, packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
     configIssues: [...configIssues], errors, skipped: result.skipped, limited: result.limited }
+  if (eligible && !graph.limited && !graph.errors && !graph.skipped && !graph.configIssues.length) {
+    cache.snapshot = { graph, stats:fileStats, paths, bytes, symbolCount:24000 - remainingSymbols, stateKey }
+  }
+  return graph
 }
