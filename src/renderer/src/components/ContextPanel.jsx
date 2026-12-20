@@ -1,3 +1,4 @@
+import GraphList from './GraphList'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { allowedPath, maxFiles, maxPrompt } from '../../../shared/context.mjs'
 import { buildBrief } from '../lib/context.mjs'
@@ -233,10 +234,10 @@ export default function ContextPanel({ initialGoal = 'explain', trace, root, gra
             onChange={e => setFilter(e.target.value)} />
           <small>Privacy filters excluded {graph.nodes.length - eligible.length} {graph.nodes.length - eligible.length === 1 ? 'path' : 'paths'}</small>
           {!choices.length && <p>No other matching files.</p>}
-          {choices.map(id => <button key={id} className="context-add" disabled={off || ids.length >= maxFiles}
+          <GraphList key={filter} items={choices}>{id => <button key={id} className="context-add" disabled={off || ids.length >= maxFiles}
             aria-label={'Add ' + id} onClick={() => toggle(id)}>
             <span>+ {id}</span>{nearby.has(id) && <small>Linked</small>}
-          </button>)}
+          </button>}</GraphList>
         </aside>
         <section>
           <div className="context-input">

@@ -1,3 +1,4 @@
+import GraphList from './GraphList'
 import { useMemo, useRef } from 'react'
 import { architecture, toggleFolder } from '../lib/architecture.mjs'
 import { useMapLayout } from './useMapLayout'
@@ -50,10 +51,10 @@ function FolderMap({ graph, state, setState, inspect, selectFile, loading, works
   }
   function list(title, items, direction) {
     if (!items.length) return null
-    return <section><h4>{title}</h4>{items.map(link =>
+    return <section><h4>{title}</h4><GraphList key={title} items={items}>{link =>
       <button key={link[direction]} className="arch-row" onClick={() => choose(link.source, link)}>
         <span>{label(link[direction])}</span><small>{link.evidence.length} ↗</small>
-      </button>)}</section>
+      </button>}</GraphList></section>
   }
   const folders = [...data.groups.values()].filter(g => g.id.endsWith('/'))
   return <div className="architecture" onKeyDown={e => {
@@ -84,26 +85,26 @@ function FolderMap({ graph, state, setState, inspect, selectFile, loading, works
         <p>{label(inspected.source)} → {label(inspected.target)}</p>
         <button onClick={() => choose(inspected.source)}>← Back to {label(inspected.source)}</button>
         <h4>Source connections · {inspected.evidence.length}</h4>
-        {inspected.evidence.map(l =>
+        <GraphList key={inspected.source + inspected.target} items={inspected.evidence}>{l =>
           <button className="arch-edge" key={JSON.stringify([l.source,l.target,l.kind])} onClick={() => inspect(l)}>
             <small>{l.kind} ↗</small>{l.source}<span>→ {l.target}</span>
-          </button>)}
+          </button>}</GraphList>
       </> : group ? <>
         <p>{group.files.length} {group.files.length === 1 ? 'file' : 'files'} · {group.internal} internal dependencies</p>
         {group.id.endsWith('/') ? <button className="arch-expand" onClick={() => toggle(group.id)}>{group.id.startsWith(':') ? 'Expand group' : 'Expand folder'}</button>
           : <button className="arch-expand" onClick={() => selectFile(group.id)}>Explore file ↗</button>}
         {list('Depends on', group.outgoing, 'target')}
         {list('Used by', group.incoming, 'source')}
-        {group.id.endsWith('/') && <><h4>Files</h4>{group.files.map(id =>
+        {group.id.endsWith('/') && <><h4>Files</h4><GraphList key={group.id} items={group.files}>{id =>
           <button key={id} className="arch-row" onClick={() => selectFile(id)}>
             <span>{id}</span><small>{graph.symbols?.[id]?.length || ''} ↗</small>
-          </button>)}</>}
+          </button>}</GraphList></>}
       </> : <>
         <p>{graph.nodes.length} files · {data.dependencies} code dependencies</p>
         <p>Arrows point to dependencies. Select a line to see the files behind it. Type-only links, note references and manual links are excluded.</p>
         {!!folders.length && <><h4>Folders & groups · {folders.length}</h4>
-          {folders.map(g => <button key={g.id} className="arch-row" onClick={() => choose(g.id)}>
-            <span>{label(g.id)}</span><small>{g.files.length} {g.files.length === 1 ? 'file' : 'files'}</small></button>)}</>}
+          <GraphList key={"folders"} items={folders}>{g => <button key={g.id} className="arch-row" onClick={() => choose(g.id)}>
+            <span>{label(g.id)}</span><small>{g.files.length} {g.files.length === 1 ? 'file' : 'files'}</small></button>}</GraphList></>}
         {!!data.hubs.length && <><h4>Most referenced files</h4>
           {data.hubs.slice(0, 6).map(h => <button key={h.id} className="arch-row" onClick={() => selectFile(h.id)}>
             <span>{h.id}</span><small>{h.count} incoming</small></button>)}</>}

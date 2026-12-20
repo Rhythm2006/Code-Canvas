@@ -1,3 +1,4 @@
+import GraphList from './GraphList'
 import { useMemo } from 'react'
 import { summarize } from '../lib/summary.mjs'
 import { resolveBoard, boardName } from '../lib/board.mjs'
@@ -16,7 +17,7 @@ export default function Overview({ progress, graph, boards, select, openBoard, l
       <p>{hint}</p>
       {!ids.length ? <small>None found</small> : <>
         {ids.slice(0, 5).map(render)}
-        {ids.length > 5 && <details><summary>Show {ids.length - 5} more</summary>{ids.slice(5).map(render)}</details>}
+        {ids.length > 5 && <details><summary>Show {ids.length - 5} more</summary><GraphList items={ids.slice(5)}>{render}</GraphList></details>}
       </>}
     </section>
   }
@@ -43,7 +44,7 @@ export default function Overview({ progress, graph, boards, select, openBoard, l
         <span>{boardName(b)}</span><small>{resolveBoard(graph,b) ? b.items.length + ' items' : 'Relink'} ↗︎</small>
       </button>)}
     {list('Dependency cycles', cycles, 'Files in each group can reach each other. Choose one to inspect a loop.',
-      group => <div className="cycle-set" key={group[0]}>{group.map(id => file(id, 'Trace', true))}</div>)}
+      group => <div className="cycle-set" key={group[0]}><GraphList items={group}>{id => file(id, 'Trace', true)}</GraphList></div>)}
     {list('Notes & docs', notes, 'Explore Markdown files, their references and backlinks.', id => file(id, 'Explore'))}
     <footer>Based on saved code, excluding explicit type-only links. Static links can miss dynamic imports and do not establish execution order.</footer>
   </div></div>

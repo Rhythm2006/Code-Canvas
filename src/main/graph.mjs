@@ -11,7 +11,19 @@ export { layout }
 
 const skip = new Set([...IGNORED, 'build', 'release', 'target', 'coverage', '.next', '__pycache__', '.venv', 'venv', 'vendor'])
 const textFile = /\.(?:py|md|mdx|markdown|css|scss|html?|json|ya?ml|c|cc|cpp|cxx|hpp|h|java|go|rs|rb|php|sh|txt|sql|xml|toml|vue|svelte)$/i
-const maxFiles = 1000
+const maxFiles = 12000
+const maxLinks = 48000
+const maxReferences = 96000
+
+// Overlap filesystem round trips, preserving scan order and byte budgets.
+// Resolve every operation in a batch before consuming individual results.
+async function* statFiles(root, paths) {
+  for (let i = 0; i < paths.length; i += 32) {
+    const batch = paths.slice(i, i + 32)
+    const stats = await Promise.allSettled(batch.map(id => lstat(join(root, id), { bigint: true })))
+    for (const [index, source] of batch.entries()) yield [source, stats[index]]
+  }
+}
 
 async function scan(root) {
   const paths = []
@@ -125,7 +137,7 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
   const features = withFeatures ? { files:{}, limited:false, skipped:0 } : undefined
   let featureBudget = 48000
   let remainingSymbols = 24000
-  let remainingCachedRefs = 24000
+  let remainingCachedRefs = maxReferences
   let unresolved = 0
   let computed = 0
   let occurrenceCount = 0
@@ -137,11 +149,13 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
   let resolver
   // Read configuration first. Recreate resolution from cached facts on every
   // scan so edits to paths or manifests never require reparsing importers.
-  for (const source of [...paths.filter(isMetadata), ...paths.filter(id => !isMetadata(id))]) {
+  const ordered = [...paths.filter(isMetadata), ...paths.filter(id => !isMetadata(id))]
+  for await (const [source, stat] of statFiles(root, ordered)) {
     const config = isMetadata(source)
     const file = join(root, source)
     try {
-      const info = await lstat(file, { bigint: true })
+      if (stat.status === 'rejected') throw stat.reason
+      const info = stat.value
       modified[source] = Number(info.mtimeMs)
       if (!config && !isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
       const size = Number(info.size)
@@ -199,11 +213,11 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
         if (!target || source === target) return
         const key = source + '\0' + target + '\0' + kind
         if (!edges.has(key)) {
-          if (edges.size >= 6000) { result.limited = true; return }
+          if (edges.size >= maxLinks) { result.limited = true; return }
           edges.set(key, { source, target, kind, origin: location ? 'parsed' : 'pattern', occurrences: [] })
         }
         if (location) {
-          if (++occurrenceCount > 24000) result.limited = true
+          if (++occurrenceCount > maxReferences) result.limited = true
           else edges.get(key).occurrences.push(location)
         }
         return edges.get(key)

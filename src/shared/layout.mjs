@@ -1,7 +1,15 @@
+import { pagePoint, pageSize } from './graph-page.mjs'
 import { forceSimulation, forceLink, forceManyBody, forceCollide, forceX, forceY } from 'd3-force'
 
 // The worker computes a deterministic initial layout off the UI thread.
 export function layout(paths, edges, positions, frames = []) {
+  // Never run a global force simulation for a paged map.
+  if (paths.length > pageSize) {
+    return paths.map((id, i) => {
+      const { x, y } = positions[id] ?? pagePoint(i % pageSize)
+      return { id, x, y }
+    })
+  }
   const degree = new Map(paths.map(id => [id, 0]))
   for (const { source, target } of edges) {
     degree.set(source, degree.get(source) + 1)

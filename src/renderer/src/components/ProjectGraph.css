@@ -292,3 +292,25 @@
 /* Avoid thousands of simultaneous opacity transitions on a dense map. */
 .graph-map[data-dense] * { transition: none !important; }
 .graph-map[data-dense] [data-node]:not(.has-label, .is-center, [data-route], :focus-visible) text { display: none; }
+
+.graph-pages {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95%;
+  padding: 4px 8px;
+  border-radius: 9px;
+  background: #232325f5;
+  border: 1px solid #ffffff20;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.graph-pages small { color: #c7c5d2; }
+.graph-pages button { padding: 1px 9px; font-size: 16px; }
+.graph-target-filter { width: 100%; box-sizing: border-box; margin-bottom: 6px; }

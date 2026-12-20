@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildGraph } from '../src/main/graph.mjs'
 
-for (const count of [100, 1000]) {
+for (const count of [100, 1000, 10001]) {
   const root = await mkdtemp(join(tmpdir(), 'canvas-benchmark-'))
   try {
     const cache = {}
@@ -16,8 +16,11 @@ for (const count of [100, 1000]) {
       const start = performance.now()
       const graph = await buildGraph(root, state, cache)
       const ms = Math.round(performance.now() - start)
-      if (graph.nodes.length !== count || graph.links.length !== count - 1) throw new Error('Incomplete scan')
-      console.log({ count, phase, ms, ...graph.stats })
+      if (graph.limited || graph.skipped || graph.errors || graph.unresolved ||
+          graph.nodes.length !== count || graph.links.length !== count - 1) throw new Error('Incomplete scan')
+      if (phase === 'one edit' && (graph.stats.parses !== 1 || !graph.stats.layoutReused ||
+          graph.stats.cacheHits !== count - 1)) throw new Error('Cache regression')
+      console.log('Scanner', JSON.stringify({ count, phase, ms, ...graph.stats }))
     }
     await measure('cold')
     await writeFile(file(0), data(0) + '// saved\n')

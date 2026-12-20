@@ -1,3 +1,4 @@
+import GraphList from './GraphList'
 import { useState } from 'react'
 import WorkspaceDialog from './WorkspaceDialog'
 import { toggleFolder } from '../lib/architecture.mjs'
@@ -25,14 +26,14 @@ function GroupEditor({ graph, groups, initial, save, busy }) {
     {duplicate && <p role="alert">That group name is in use.</p>}
     <input aria-label="Filter files" placeholder="Filter by path…" value={query} onChange={e => setQuery(e.target.value)} />
     <div className="workspace-row"><small>{files.size} selected</small>
-      <button type="button" onClick={() => change(visible, true)}>Select visible</button>
-      <button type="button" onClick={() => change(visible, false)}>Clear visible</button>
+      <button type="button" onClick={() => change(visible, true)}>Select all matches</button>
+      <button type="button" onClick={() => change(visible, false)}>Clear all matches</button>
     </div>
-    <div className="member-list">{visible.map(id => <label key={id}>
+    <div className="member-list"><GraphList key={query} items={visible}>{id => <label key={id}>
       <input type="checkbox" checked={files.has(id)} disabled={assigned.has(id)}
         onChange={e => change([id], e.target.checked)} />
       <span>{id}</span><small>{assigned.get(id) || (!paths.has(id) && 'Missing')}</small>
-    </label>)}</div>
+    </label>}</GraphList></div>
     <button className="ws-primary" disabled={busy || !files.size || !name.trim() || duplicate}>Save group</button>
   </form>
 }

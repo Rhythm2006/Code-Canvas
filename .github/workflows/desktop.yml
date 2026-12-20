@@ -63,6 +63,11 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "release/installed/Code Canvas.app"
           codesign --display --verbose=2 "release/installed/Code Canvas.app"
       - run: npm run test:desktop -- "${{ matrix.executable }}"
+      - name: Check large scans and dense graph interactions
+        if: github.ref == 'refs/heads/feature/phase-9-1-performance'
+        run: |
+          node scripts/benchmark-graph.mjs
+          npm run benchmark:desktop
       - run: npm run checksums
       - uses: actions/upload-artifact@v4
         with:

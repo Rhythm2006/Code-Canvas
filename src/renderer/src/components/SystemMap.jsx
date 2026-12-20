@@ -1,3 +1,4 @@
+import GraphList from './GraphList'
 import { useMemo, useRef } from 'react'
 import { summarize } from '../lib/summary.mjs'
 import { systemMap } from '../lib/system-map.mjs'
@@ -107,10 +108,10 @@ export default function SystemMap({ graph, state, setState, inspect, selectFile,
       {connection ? <>
         <p>{labels.get(connection.source)} → {labels.get(connection.target)}</p>
         <h4>Source connections · {connection.evidence.length}</h4>
-        {connection.evidence.map(l =>
+        <GraphList key={connection.source + connection.target} items={connection.evidence}>{l =>
           <button className="arch-edge" key={JSON.stringify([l.source,l.target,l.kind])} onClick={() => inspect(l)}>
             <small>{l.kind} ↗</small>{l.source}<span>→ {l.target}</span>
-          </button>)}
+          </button>}</GraphList>
       </> : group ? <>
         <p>{group.reason}</p>
         {!group.leaf && <p>{count(group.files.length)} · {group.internal} internal dependencies</p>}
@@ -121,7 +122,7 @@ export default function SystemMap({ graph, state, setState, inspect, selectFile,
         {connections('Depends on',group.outgoing,'target')}
         {connections('Used by',group.incoming,'source')}
         {!group.leaf && <><h4>Files · by source importers</h4>
-          {[...group.files].sort((a,b) => (importance.get(b) || 0) - (importance.get(a) || 0)).map(file)}</>}
+          <GraphList key={group.id} items={[...group.files].sort((a,b) => (importance.get(b) || 0) - (importance.get(a) || 0))}>{file}</GraphList></>}
       </> : <>
         <p>{count(owner.size)} · {data.dependencies} dependencies within this view</p>
         {insight(groups.get(first))}

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { graphPage, pageSize } from '../../../shared/graph-page.mjs'
 import { labels, statusColors } from '../../../shared/tasks.mjs'
 import { edgeId, edgeLabel } from './GraphEdges'
 import { graphMotion } from '../lib/graph-motion.mjs'
@@ -13,13 +14,11 @@ function category(id) {
 
 // Keep native SVG hit targets, titles and keyboard controls. The animation
 // controller updates the transform and path attributes on these same elements.
-function Connections({ captions, links, visible, inspected, route, onInspect }) {
+function Connections({ captions, links, inspected, route, onInspect }) {
   return links.map((link, i) => {
-    const index = visible ? visible.get(link) : i
-    const shown = index !== undefined
     const { source, target, kind } = link
     const label = (captions?.get(source) || source) + ' → ' + (captions?.get(target) || target) + ' · ' + (link.evidence ? link.evidence.length + ' links' : edgeLabel(link))
-    return <g key={edgeId(link)} className={shown ? 'graph-edge' : undefined} display={shown ? undefined : 'none'} data-index={index} data-kind={kind} data-type-only={link.typeOnly || undefined}
+    return <g key={edgeId(link)} className="graph-edge" data-index={i} data-kind={kind} data-type-only={link.typeOnly || undefined}
       style={link.evidence ? { '--weight': Math.min(4, 1 + Math.log2(link.evidence.length) * .65) } : undefined}
       data-traced={route.get(source) === target || undefined} role="button" tabIndex={0}
       aria-label={label} aria-pressed={inspected === link} fill="none"
@@ -34,21 +33,40 @@ function Connections({ captions, links, visible, inspected, route, onInspect }) 
 }
 
 export default function GraphMap(props) {
+  const { nodes, links, selection, pins, camera, hidden } = props
+  const [cursor, setCursor] = useState({ page: 0 })
+  const compact = props.filtered && props.allNodes?.length > pageSize
+  const reveal = selection && (selection !== cursor.selection || nodes !== cursor.nodes)
+  const page = reveal ? Math.floor(nodes.findIndex(n => n.id === selection) / pageSize) : cursor.page
+  const result = useMemo(() => graphPage(nodes, links, page, selection, pins, compact),
+    [nodes, links, page, selection, pins, compact])
+  const { index, pages, clipped } = result
+  useLayoutEffect(() => {
+    if (cursor.page !== index) camera.current = null
+    if (cursor.page !== index || cursor.selection !== selection || cursor.nodes !== nodes) {
+      setCursor({ page: index, nodes, selection })
+    }
+  }, [camera, cursor, index, selection, nodes])
+  function go(page) {
+    camera.current = null
+    setCursor({ page, nodes, selection })
+  }
+  return <>
+    <MapSurface {...props} nodes={result.nodes} links={result.links} />
+    {!hidden && (pages > 1 || clipped > 0) && <div className="graph-pages" role="group" aria-label="Map pages">
+      {pages > 1 && <>
+        <button disabled={!index} onClick={() => go(index - 1)} aria-label="Previous map page">‹</button>
+        <span aria-live="polite">Page {index + 1} / {pages} · {result.nodes.length} of {nodes.length} nodes</span>
+        <button disabled={index + 1 >= pages} onClick={() => go(index + 1)} aria-label="Next map page">›</button>
+      </>}
+      <small>{clipped ? clipped + ' links hidden on this page' : 'Only links between visible nodes are drawn'}</small>
+    </div>}
+  </>
+}
+
+function MapSurface(props) {
   const { nodes, selection, impact, analysis, route, camera, hidden, loading, options, onOptions } = props
   const [settings, setSettings] = useState(false)
-  // A filtered file view preserves the original order and object identities.
-  // Keep a dense map's mounted elements across Focus / Impact changes. Hidden
-  // elements have no geometry selectors, keyboard targets or pointer hits.
-  // A view opened directly in Focus still mounts just the requested subset.
-  const mounted = useRef(null)
-  const full = props.allNodes && nodes === props.allNodes
-  const reuse = !full && mounted.current && mounted.current === props.allNodes
-  const visibleNodes = reuse ? new Set(nodes) : null
-  const visibleLinks = reuse ? new Map(props.links.map((link,i) => [link,i])) : null
-  useLayoutEffect(() => {
-    if (full && nodes.length + 2 * props.links.length > 1800) mounted.current = nodes
-    else if (!reuse) mounted.current = null
-  }, [full, reuse, nodes, props.links])
   const svg = useRef(null)
   const motion = useRef(null)
   useLayoutEffect(() => {
@@ -71,16 +89,15 @@ export default function GraphMap(props) {
         </marker>
       </defs>
       <g className="graph-world">
-        <Connections captions={props.captions} links={reuse ? props.allLinks : props.links} visible={visibleLinks} inspected={props.inspected} route={route} onInspect={props.onInspect} />
-        {(reuse ? props.allNodes : nodes).map(node => {
+        <Connections captions={props.captions} links={props.links} inspected={props.inspected} route={route} onInspect={props.onInspect} />
+        {nodes.map(node => {
           const { id, label, r, folder, custom, tint, caption } = node
-          const shown = !reuse || visibleNodes.has(node)
           const state = !impact && props.fileStates?.get(id)
           const name = caption || (custom ? label : id)
           const color = !impact ? options.colors ? colors[category(id)] : '#a5a4ad'
             : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
             : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
-          return <g key={id} data-node={shown ? id : undefined} display={shown ? undefined : 'none'} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={name} tabIndex={0}
+          return <g key={id} data-node={id} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={name} tabIndex={0}
             aria-pressed={selection === id} data-route={route.has(id) || undefined} style={{ '--dot': tint || color }}
             onPointerEnter={() => motion.current.hover(id)} onPointerLeave={() => motion.current.hover(null)}
             onFocus={() => motion.current.hover(id)} onBlur={() => motion.current.hover(null)}

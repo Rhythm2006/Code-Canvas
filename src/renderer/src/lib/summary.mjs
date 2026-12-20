@@ -4,21 +4,30 @@ import { isDependency } from './impact.mjs'
 // Kosaraju's algorithm. A connected cycle group can contain several loops.
 function components(forward, reverse) {
   const seen = new Set(), order = [], cycles = []
-  function visit(id) {
-    if (seen.has(id)) return
-    seen.add(id)
-    for (const child of forward.get(id)) visit(child)
-    order.push(id)
+  // An import chain can exceed the JS stack. Track the current iterator
+  // for each ancestor so the first pass still records DFS finish order.
+  for (const root of forward.keys()) {
+    if (seen.has(root)) continue
+    seen.add(root)
+    const stack = [[root, forward.get(root).values()]]
+    while (stack.length) {
+      const [id, children] = stack.at(-1)
+      const child = children.next()
+      if (child.done) {
+        order.push(id)
+        stack.pop()
+      } else if (!seen.has(child.value)) {
+        seen.add(child.value)
+        stack.push([child.value, forward.get(child.value).values()])
+      }
+    }
   }
-  function collect(id, group) {
-    if (!seen.delete(id)) return
-    group.push(id)
-    for (const child of reverse.get(id)) collect(child, group)
-  }
-  for (const id of forward.keys()) visit(id)
   for (const id of order.reverse()) {
-    const group = []
-    collect(id, group)
+    if (!seen.delete(id)) continue
+    const group = [id]
+    for (const parent of group) {
+      for (const child of reverse.get(parent)) if (seen.delete(child)) group.push(child)
+    }
     if (group.length > 1 || forward.get(id).has(id)) cycles.push(group.sort())
   }
   return cycles.sort((a, b) => b.length - a.length)

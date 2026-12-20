@@ -1,3 +1,4 @@
+import GraphList from './GraphList'
 export default function GraphImpact({ path, onTrace, analysis, depth, onDepth, onSelect, graph }) {
   const trace = path[0]
   const visible = analysis.consumers.filter(c => c.hops <= depth)
@@ -12,7 +13,7 @@ export default function GraphImpact({ path, onTrace, analysis, depth, onDepth, o
         <option value={1}>Direct only</option>
         <option value={2}>Up to 2 hops</option>
         <option value={3}>Up to 3 hops</option>
-        <option value={1000}>All depths</option>
+        <option value={Number.MAX_SAFE_INTEGER}>All depths</option>
       </select>
       {!!analysis.loop.length && <div className="impact-loop">
         <strong>Dependency cycle</strong>
@@ -22,14 +23,14 @@ export default function GraphImpact({ path, onTrace, analysis, depth, onDepth, o
       {!visible.length && <p>No dependents found in the scanned files.</p>}
       {path.length > 0 && <div className="impact-trace">
         <strong>Shortest path</strong>
-        {path.map((id, index) => <button key={id} onClick={() => onSelect(id)}>{index ? '→ ' : ''}{id}</button>)}
+        <GraphList key={trace} items={path}>{(id, index) => <button key={id} onClick={() => onSelect(id)}>{index ? '→ ' : ''}{id}</button>}</GraphList>
       </div>}
       <div className="impact-list">
-        {visible.map(({ id, hops }) =>
+        <GraphList key={depth} items={visible}>{({ id, hops }) =>
           <button key={id} onClick={() => onTrace(id === trace ? null : id)} aria-pressed={trace === id}>
             <span>{id}</span>
             <small>{analysis.cycle.has(id) ? 'Cycle · ' : ''}{hops === 1 ? 'Direct' : hops + ' hops'}</small>
-          </button>)}
+          </button>}</GraphList>
       </div>
     </section>
   )

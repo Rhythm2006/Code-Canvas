@@ -6,13 +6,14 @@ const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const assert = require('node:assert/strict')
 
-async function benchmark() {
+async function benchmark(count, rounds) {
+  const { pageSize, edgeLimit } = await import('../src/shared/graph-page.mjs')
   const profile = await mkdtemp(join(tmpdir(), 'canvas-dense-'))
   const root = join(profile,'sample')
   let app
   try {
     await mkdir(root)
-    for (let i = 0; i < 1000; i++) {
+    for (let i = 0; i < count; i++) {
       const imports = [1, 2, 7].filter(n => i >= n).map(n => "import './item" + (i - n) + "'")
       await writeFile(join(root,'item' + i + '.ts'), imports.join('\n') + '\nexport const val=' + i)
     }
@@ -28,50 +29,87 @@ async function benchmark() {
     const errors = []
     page.on('pageerror', e => errors.push(String(e)))
     page.on('crash', () => errors.push('Renderer crashed'))
-    page.setDefaultTimeout(30000)
+    page.setDefaultTimeout(60000)
     const memory = () => app.evaluate(({ app }) =>
       Math.round(app.getAppMetrics().reduce((sum,m) => sum + m.memory.workingSetSize,0) / 1024))
     const settled = () => page.locator('.graph-map:not([data-moving]) .graph-world[transform]').waitFor({state:'attached'})
     const toggle = name => page.locator('.graph-actions').getByText(name,{exact:true}).click()
+    const startGraph = performance.now()
     await page.getByRole('button',{name:'Graph',exact:true}).click()
-    await page.getByText('1000 files · 2990 links').waitFor()
+    await page.getByText(count + ' files · ' + (count * 3 - 10) + ' links').waitFor()
     await page.getByRole('button',{name:'Files',exact:true}).click()
-    await page.locator('[data-node="item900.ts"]').waitFor({state:'attached'})
+    await page.locator('[data-node="item0.ts"]').waitFor({state:'attached'})
+    await settled()
+    const graphMs = Math.round(performance.now() - startGraph)
+    await page.getByRole('button',{name:'Next map page'}).click()
+    await settled()
+    assert.equal(await page.locator('[data-node="item0.ts"]').count(),0)
+    await page.getByRole('button',{name:'Previous map page'}).click()
     await settled()
     const initialMiB = await memory()
-    const sentinel = await page.locator('[data-node="item0.ts"]').elementHandle()
+    const heap = () => page.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 1048576))
+    const initialHeapMiB = await heap()
+    // Sample requestAnimationFrame gaps without forcing garbage collection.
+    await page.evaluate(() => {
+      window.frameGaps = []
+      let last = performance.now()
+      function frame(now) {
+        if (now > last) window.frameGaps.push(now - last)
+        last = now
+        window.frameRequest = requestAnimationFrame(frame)
+      }
+      window.frameRequest = requestAnimationFrame(frame)
+    })
     const cycles = []
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < rounds; i++) {
       const start = performance.now()
       const search = page.locator('.graph-search input')
       await search.fill('item')
       assert.equal(await page.locator('.graph-results button').count(),27)
-      const name = 'item' + (900+i) + '.ts'
+      const name = 'item' + (count - 200 + i) + '.ts'
       await search.fill(name)
       await search.press('Enter')
       await page.locator('.graph-inspector-title').getByText(name,{exact:true}).waitFor()
       await settled()
       const searchMs = Math.round(performance.now() - start)
+      assert.equal(await page.locator('[data-node="' + name + '"]').count(),1)
       await toggle('Focus')
       await settled()
       assert.equal(await page.locator('[data-node]').count(),7)
       assert.equal(await page.locator('.graph-edge').count(),6)
-      assert.equal(await sentinel.isVisible(),false)
+      const ids = await page.locator('[data-node]').evaluateAll(items => items.map(n => n.dataset.node))
+      const expected = [0,1,2,7,-1,-2,-7].map(n => 'item' + (count - 200 + i + n) + '.ts')
+      assert.deepEqual(ids.sort(),expected.sort())
       const edges = await page.locator('.graph-edge').evaluateAll(items => items.map(e => Number(e.dataset.index)))
       assert.deepEqual(edges,[0,1,2,3,4,5])
       await toggle('All files')
       await settled()
       await page.getByTitle('Clear selection',{exact:true}).click()
       await settled()
-      assert.equal(await page.locator('[data-node]').count(),1000)
-      assert.equal(await sentinel.evaluate(el => el.isConnected && el.dataset.node === 'item0.ts'),true)
-      cycles.push({searchMs, workingSetMiB:await memory()})
+      const mounted = await page.locator('.graph-world > g').count()
+      assert.ok(mounted <= pageSize + edgeLimit)
+      assert.equal(await page.locator('[data-node]').count(),pageSize)
+      const sample = { searchMs, workingSetMiB:await memory(), heapMiB:await heap() }
+      cycles.push(sample)
+      if ((i+1) % 10 === 0) console.log('Graph cycle', JSON.stringify({ count, cycle:i+1, ...sample }))
     }
+    const gaps = await page.evaluate(() => {
+      cancelAnimationFrame(window.frameRequest)
+      return window.frameGaps
+    })
+    assert.ok(gaps.length)
+    const percentile = (list, p) => Math.round([...list].sort((a,b) => a-b)[Math.ceil(list.length*p)-1])
+    const times = cycles.map(c => c.searchMs)
+    const rss = cycles.map(c => c.workingSetMiB)
+    console.log('Graph results', JSON.stringify({ count, rounds, graphMs, initialMiB, initialHeapMiB,
+      medianSearchMs:percentile(times,.5), p95SearchMs:percentile(times,.95),
+      peakMiB:Math.max(...rss), finalMiB:rss.at(-1), finalHeapMiB:cycles.at(-1).heapMiB,
+      fps:Math.round(1000*gaps.length/gaps.reduce((a,b) => a+b,0)), p95FrameMs:percentile(gaps,.95),
+      stallsOver100ms:gaps.filter(ms => ms > 100).length, errors }))
     assert.deepEqual(errors,[])
-    console.log(JSON.stringify({initialMiB,cycles,errors}))
   } finally {
     await app?.close()
     await rm(profile,{recursive:true, force:true, maxRetries:3})
   }
 }
-benchmark().catch(err => { console.error(err); process.exitCode = 1 })
+benchmark(1000,10).then(() => benchmark(10001,100)).catch(err => { console.error(err); process.exitCode = 1 })

@@ -1,3 +1,4 @@
+import GraphList from './GraphList'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { edgeId, edgeLabel, LinkEvidence } from './GraphEdges'
 import { analyzeImpact, isDependency } from '../lib/impact.mjs'
@@ -26,7 +27,7 @@ function Relations({ title, links, field, onSelect, onInspect, onRemove }) {
   if (!links.length) return null
   return <section>
     <h4>{title} · {links.length}</h4>
-    {links.map(link => (
+    <GraphList key={title} items={links}>{link => (
       <div className="graph-relation" key={link[field] + link.kind}>
         <button title={link[field]} onClick={() => onSelect(link[field])}>
           <span>{basename(link[field])}</span>
@@ -38,7 +39,7 @@ function Relations({ title, links, field, onSelect, onInspect, onRemove }) {
         {link.kind === 'manual' &&
           <button title="Remove manual link" onClick={() => onRemove(link)}>×</button>}
       </div>
-    ))}
+    )}</GraphList>
   </section>
 }
 
@@ -70,7 +71,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [expanded, setExpanded] = useState(saved.expanded ?? false)
   const [trace, setTrace] = useState(saved.trace ?? null)
   const [impact, setImpact] = useState(saved.impact ?? false)
-  const [depth, setDepth] = useState(saved.depth ?? 1000)
+  const [depth, setDepth] = useState(saved.depth ?? Number.MAX_SAFE_INTEGER)
   const inspector = useRef(null)
   const [graph, setGraph] = useState(empty)
   const launchBoard = useRef(saved.launchBoard)
@@ -85,6 +86,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [local, setLocal] = useState(saved.local ?? false)
   const [isolated, setIsolated] = useState(saved.isolated ?? true)
   const [target, setTarget] = useState('')
+  const [targetFilter, setTargetFilter] = useState('')
   const [options, setOptions] = useState(saved.options ?? { colors: false, arrows: false })
   const camera = useRef(saved.camera?.current ?? null)
   useLayoutEffect(() => {
@@ -135,6 +137,13 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   }, [graph.links])
   const incoming = graph.links.filter(l => l.target === selection)
   const outgoing = graph.links.filter(l => l.source === selection)
+  const targets = useMemo(() => {
+    if (!selection) return []
+    const existing = new Set(graph.links.filter(l => l.source === selection && l.kind === 'manual').map(l => l.target))
+    const term = targetFilter.trim().toLowerCase()
+    return graph.nodes.filter(n => n.id !== selection && !existing.has(n.id) && n.id.toLowerCase().includes(term))
+      .sort((a, b) => Number(b.id.toLowerCase() === term) - Number(a.id.toLowerCase() === term))
+  }, [selection, graph.links, graph.nodes, targetFilter])
   const analysis = useMemo(() => selection && analyzeImpact(selection, graph.links), [selection, graph.links])
   const showingImpact = impact && !!selection
   const path = showingImpact && trace && analysis.distance.get(trace) <= depth ? analysis.pathToStart(trace) : []
@@ -181,6 +190,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     setTrace(null)
     setInspection(null)
     setSelection(id)
+    setTargetFilter('')
     search.current?.clear()
     setTarget('')
     if (reveal || local || showingImpact) camera.current = null
@@ -334,13 +344,13 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
         onJump={onJump} onOpen={onOpen} focus={id => { select(id,true); setLocal(true) }}
         planChange={openPlanner} contextIds={contextIds} preview={(ids,trace) => { setContextIds(ids); setContextOpen({trace}) }} />
       : overview === 'summary' ? <Overview progress={<TaskProgress plan={plan} show={() => setOverview('tasks')} />} graph={graph} loading={loading} boards={workspace.boards}
-        openBoard={openBoard} select={(id, impact) => { select(id, true); setLocal(false); setImpact(impact); setDepth(1000) }} />
+        openBoard={openBoard} select={(id, impact) => { select(id, true); setLocal(false); setImpact(impact); setDepth(Number.MAX_SAFE_INTEGER) }} />
       : overview ? <Architecture onOpen={onOpen} workspace={workspace} persist={persist} openBoard={() => openBoard()} graph={graph} loading={loading} state={architecture} setState={setArchitecture}
         inspect={link => { setLocal(!!architecture.system); inspect(link); camera.current = null }}
         selectFile={id => { select(id, true); setLocal(!!architecture.system); setExpanded(!!graph.symbols?.[id]?.length) }} /> : <>
       <div className="graph-body">
         <div className="graph-stage">
-          <GraphMap allNodes={allNodes} allLinks={graph.links} fileStates={plan.fileStates} nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}
+          <GraphMap allNodes={allNodes} fileStates={plan.fileStates} nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}
             filtered={nodes.length !== graph.nodes.length} hidden={showSymbols} loading={loading}
             selection={selection} impact={showingImpact} analysis={analysis} route={route} inspected={inspected}
             onInspect={inspect} onSelect={select} onMove={moveFile} onReset={() => edit({ type: 'layout' })}
@@ -399,10 +409,15 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             root={root} link={inspected} revision={graph.revisions[inspected.source]}
             onJump={onJump} onSelect={id => select(id, true)} onClose={() => setInspection(null)} />}
           <h4>Add connection</h4>
+          {graph.nodes.length > 100 && <>
+            <input className="graph-target-filter" aria-label="Filter connection targets" placeholder="Find a path…"
+              value={targetFilter} onChange={e => { setTargetFilter(e.target.value); setTarget('') }} />
+            {targets.length > 100 && <p>Showing 100 of {targets.length} matches. Type a path to narrow the list.</p>}
+          </>}
           <div className="graph-actions">
             <select aria-label="Link to file" value={target} onChange={e => setTarget(e.target.value)}>
               <option value="">Choose file…</option>
-              {graph.nodes.filter(n => n.id !== selection && !outgoing.some(l => l.kind === 'manual' && l.target === n.id))
+              {targets.slice(0, 100)
                 .map(n => <option key={n.id} value={n.id}>{n.id}</option>)}
             </select>
             <button disabled={!target} onClick={() => edit({ type: 'link', source: selection, target })}>Link</button>
