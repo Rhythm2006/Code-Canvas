@@ -1,0 +1,68 @@
+name: Large project audit
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/phase-9-1-performance']
+    paths: ['.github/workflows/large-projects.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Read pinned snapshots as data. Never install or execute their code.
+      - uses: actions/checkout@v4
+        with:
+          repository: date-fns/date-fns
+          ref: a9739fb3e5384a810e90d7376446f6d84ecc5029
+          path: fixtures/date-fns
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: sveltejs/kit
+          ref: 7fdeddd2283edc46067fc08b8576da2182dee0c4
+          path: fixtures/kit
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lit/lit
+          ref: 42d7d267dfecb5aeb5c72207a162b42027f9961a
+          path: fixtures/lit
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: remix-run/react-router
+          ref: 0cdfce8f8ce17b8cacf7fdc5ce1cdb09d16237ea
+          path: fixtures/react-router
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vitejs/vite
+          ref: e89f649086e1fe3b5a8fa73185bffafdae01ed41
+          path: fixtures/vite
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vitest-dev/vitest
+          ref: eb03e649296d7eb08716bb824542d7056e13d74d
+          path: fixtures/vitest
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/vscode
+          ref: 3597498a2a02f2dc5f72af3ba442156359cd47c6
+          path: fixtures/vscode
+          persist-credentials: false
+      - name: Compare cold and warm scans against TypeScript
+        run: node scripts/benchmark-readiness.mjs fixtures/*
