@@ -10,37 +10,53 @@ Use this list for the release decision. The [Phase 9 review](docs/phase-9-readin
 - [x] Verify cold and repeat scans of a real checkout with more than 10,000 files, preserving links, symbols and dependency counts across scans.
 - [x] Bound the visible map, keep global search and impact analysis, and check off-page links, pins, clipping and a 10,001-file cycle.
 - [x] Identify partial scans in the graph and AI context. Separate the number of paths from the number of files checked for links.
-- [x] Run 86 unit tests and smoke-test the installed Windows x64 and Apple silicon apps on hosted runners.
+- [x] Run 88 unit tests and smoke-test the installed Windows x64 and Apple silicon apps on hosted runners.
 - [x] Complete 100 consecutive search, focus and clear cycles on each platform with exact neighbor checks and no recorded page errors or crashes.
 - [x] Meet cold scanner targets of under 3 seconds at 1,000 files and under 15 seconds at 10,001 files on the synthetic fixtures.
-- [ ] Meet the under-200 ms single-edit target at 10,001 files on both platforms. Windows took 402 ms and Mac took 169 ms. Each parsed one file and reused the layout.
+- [ ] Meet the under-200 ms single-edit target at 10,001 files on both platforms. The latest Windows scan took 249 ms and Mac took 68 ms. Each parsed one file and reused the layout.
+- [x] Verify expansion to 12,001 files in Electron and cross-page focus on the newly indexed file on both platforms.
 - [ ] Verify responsive pan, zoom and selection on representative hardware. Aim for 45–60 frames/s and inspect stalls individually.
-- [ ] Test a progressive path through a 50,000-file repository. Current file and directory budgets still apply.
+- [x] Verify a progressive scan through 50,001 files, including an import across the discovery boundary.
+- [ ] Exercise a real 50,000-file checkout in the desktop app and check a large project with enough symbols to exhaust the detail budget.
 - [ ] Check long-term memory stability on real projects, including repeated refreshes, project switches and large AI context selections.
+
+### Progressive scanning
+
+The [50,001-file test](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50599729642) on hosted Linux created a synthetic chain of small TypeScript imports. The first file referred to the last file. The link stayed unresolved until the last scan. The summary then identified one cycle containing every file. Each expansion reused all previously parsed files.
+
+| Paths | New parses | Cache hits | Links | Unresolved | Step time in ms | Process RSS in MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 12000 | 12000 | 0 | 11999 | 1 | 1249 | 160 |
+| 24000 | 12000 | 12000 | 23999 | 1 | 1259 | 249 |
+| 36000 | 12000 | 24000 | 35999 | 1 | 1418 | 327 |
+| 48000 | 12000 | 36000 | 47999 | 1 | 1508 | 428 |
+| 50001 | 2001 | 48000 | 50001 | 0 | 734 | 423 |
+
+The five steps took 6168 ms in total, excluding fixture creation and rendering. Memory was sampled after each step. This fixture has no exported symbols. Large files and richer code can hit other limits earlier. Users can expand discovery to 60,000 files in five steps. The worker retains the byte, symbol and reference budgets at each step. No 50,000-file desktop frame rate has been established.
 
 ### Real repository checks
 
-[First audit](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50596847375) and [repeat audit after extending import analysis](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50597199583) used the same seven revisions. The [workflow](.github/workflows/large-projects.yml) pins each checkout. No dependencies or scripts from those projects ran. On each checkout the audit enabled feature analysis, repeated the scan, compared links and symbols and checked the system map's file and dependency counts.
+[Latest audit](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50599729642) repeated the seven pinned checkouts after adding progressive discovery. The table below shows that run. The [first audit](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50596847375) and [repeat audit after extending import analysis](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50597199583) used the same seven revisions. The [workflow](.github/workflows/large-projects.yml) pins each checkout. No dependencies or scripts from those projects ran. On each checkout the audit enabled feature analysis, repeated the scan, compared links and symbols and checked the system map's file and dependency counts.
 
 | Project | Listed | Checked for links | Links only¹ | Exact / eligible | Skipped | Parse issues | Cold / repeat ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| date-fns | 2019 | 1912 | 0 | 4851 / 4851 | 0 | 0 | 1437 / 101 |
-| kit | 3166 | 1790 | 0 | 935 / 935 | 0 | 0 | 1190 / 105 |
-| lit | 1726 | 1294 | 0 | 1064 / 1064 | 1 | 0 | 1163 / 53 |
-| react-router | 1233 | 1107 | 0 | 1531 / 1531 | 0 | 0 | 1362 / 40 |
-| vite | 2711 | 2065 | 0 | 1884 / 1887 | 0 | 2 | 1335 / 81 |
-| vitest | 3208 | 2890 | 0 | 2699 / 2701 | 0 | 3 | 2205 / 104 |
-| vscode | 10523 | 9275 | 6914 | 90356 / 90356 | 447 | 1 | 12361 / 648 |
+| date-fns | 2019 | 1912 | 0 | 4851 / 4851 | 0 | 0 | 1434 / 87 |
+| kit | 3166 | 1790 | 0 | 935 / 935 | 0 | 0 | 1042 / 100 |
+| lit | 1726 | 1294 | 0 | 1064 / 1064 | 1 | 0 | 1042 / 55 |
+| react-router | 1233 | 1107 | 0 | 1531 / 1531 | 0 | 0 | 1246 / 33 |
+| vite | 2711 | 2065 | 0 | 1884 / 1887 | 0 | 2 | 1132 / 78 |
+| vitest | 3208 | 2890 | 0 | 2699 / 2701 | 0 | 3 | 2021 / 101 |
+| vscode | 10523 | 9275 | 6914 | 90356 / 90356 | 447 | 1 | 11455 / 599 |
 
 ¹ A subset of files checked for links. These files have no symbol or feature records. The listed count also includes files such as configuration data that do not receive link analysis. Skips include size, budget and read failures.
 
-On VS Code, eligible matches rose from 12,144 to 90,356. Cold scan time rose from 5,328 to 12,361 ms. The repeat scan took 648 ms. The 24 MiB detail budget remains in place. A separate allowance of up to 128 MiB for JavaScript and TypeScript preserves import locations. **VS Code still has a partial map.** The comparator reports 2,914 unresolved relative references there, outside the denominator. These are scanner measurements on hosted Linux, excluding the desktop UI.
+On VS Code, eligible matches rose from 12,144 to 90,356. The latest cold scan took 11,455 ms and the repeat scan took 599 ms. The [preceding run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50599545720) took 19,932 ms cold and 951 ms on repeat. The variation crosses the 15-second goal. The 24 MiB detail budget remains in place. A separate allowance of up to 128 MiB for JavaScript and TypeScript preserves import locations. **VS Code still has a partial map.** The comparator reports 2,914 unresolved relative references there, outside the denominator. These are scanner measurements on hosted Linux, excluding the desktop UI.
 
 The check covers literal relative JavaScript and TypeScript imports, re-exports and direct require calls with resolvable implementation files in the index. It excludes declarations, external packages, aliases and dynamic imports. Across the other six projects, 12,964 of 12,969 eligible locations matched. Two Vite locations were missing. One Vite and two Vitest locations pointed to a JavaScript file where TypeScript chose a TypeScript sibling. Investigate runtime intent before changing the resolver. Matching the included locations does not establish architectural or AI accuracy.
 
 ### Desktop checks
 
-The [first run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50596684012) introduced paging. The [interim run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50597345004) included the extended import budget and smaller Explorer batches. The [candidate run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50597631194) also reused the dependency index and page geometry and disabled costly SVG transitions on dense pages. All three completed 100 cycles per platform. The candidate commit is `08b1fc0`.
+The [first run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50596684012) introduced paging. The [interim run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50597345004) included the extended import budget and smaller Explorer batches. The [earlier candidate run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50597631194) also reused the dependency index and page geometry and disabled costly SVG transitions on dense pages. All three completed 100 cycles per platform. The latest tested candidate is `794284d`.
 
 The synthetic scanner fixture is a chain. The Electron fixture has 10,001 TypeScript files and 29,993 links. Graph opening measures the time from clicking Graph through switching to Files and settling. Search time includes entering a broad query, selecting an exact match and waiting for the camera to settle. Frame rate covers the entire interaction loop. It does not isolate pan or zoom.
 
@@ -50,12 +66,33 @@ The synthetic scanner fixture is a chain. The Electron fixture has 10,001 TypeSc
 | Mac · first | 162 / 10 | 1996 / 193 | 5173 | 1548 / 2078 | 14 | 1246 | 1008 / 1608 / 1567 |
 | Windows · interim | 345 / 32 | 2710 / 319 | 4261 | 930 / 1058 | 42 | 357 | 673 / 1745 / 1427 |
 | Mac · interim | 255 / 28 | 1632 / 90 | 2574 | 1123 / 1307 | 24 | 815 | 862 / 1229 / 1224 |
-| Windows · candidate | 420 / 43 | 3654 / 402 | 6048 | 452 / 946 | 62 | 0 | 633 / 991 / 822 |
-| Mac · candidate | 285 / 30 | 1686 / 169 | 3855 | 900 / 1053 | 23 | 1421 | 823 / 1075 / 995 |
+| Windows · 08b1fc0 | 420 / 43 | 3654 / 402 | 6048 | 452 / 946 | 62 | 0 | 633 / 991 / 822 |
+| Mac · 08b1fc0 | 285 / 30 | 1686 / 169 | 3855 | 900 / 1053 | 23 | 1421 | 823 / 1075 / 995 |
+| Windows · 957a569 | 331 / 32 | 2793 / 256 | 4169 | 313 / 922 | 62 | 0 | 732 / 1028 / 850 |
+| Mac · 957a569 | 400 / 30 | 2662 / 201 | 4171 | 547 / 1128 | 17 | 760 | 946 / 1137 / 1125 |
+| Windows · da43658 | 192 / 19 | 1449 / 141 | 2677 | 259 / 352 | 64 | 0 | 687 / 1033 / 841 |
+| Mac · da43658 | 145 / 14 | 1532 / 95 | 2869 | 511 / 1060 | 19 | 712 | 957 / 1171 / 1143 |
+| Windows · 794284d | 350 / 34 | 2854 / 249 | 4689 | 287 / 372 | 63 | 0 | 681 / 907 / 812 |
+| Mac · 794284d | 171 / 12 | 2170 / 68 | 3429 | 360 / 913 | 44 | 152 | 858 / 1015 / 1014 |
 
-**Open issues.** The Mac runner missed the frame-rate goal and recorded more long frame gaps than in the interim run. The Windows runner missed the one-edit target on the larger fixture. Both final working sets exceeded their initial readings. Samples at ten-cycle intervals during each candidate run ranged from 816 to 962 MiB on Windows and 968 to 1,057 MiB on Mac. Test on physical hardware before claiming stable memory or smooth navigation.
+### Camera and memory results
 
-For the separate 1,000-file, ten-cycle candidate run, median search times were 452 ms on Windows and 564 ms on Mac. Peak working sets were 767 and 838 MiB respectively. The earlier Phase 9 baseline drew the full 1,000-node SVG. The new view pages the graph, so these results measure different rendering workloads.
+The [body-edit and focus run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50599545675) checked filesystem metadata on every refresh and reused verified import locations. The [progressive scan run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50599729683) also checked the desktop expansion from 10,001 to 12,001 files. The [latest candidate](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50600499101) used one compositor layer during dense camera motion and committed native SVG coordinates on settling. Both platforms passed checks for zoom reversal, pointer drag distance, the selected node's DOM identity on return from Focus, and a link from the last newly indexed file.
+
+| Runner | Idle FPS | Zoom FPS | Full loop FPS | p95 frame gap in ms |
+| --- | ---: | ---: | ---: | ---: |
+| Windows · 957a569 | 64 | 54 | 62 | 16 |
+| Mac · 957a569 | 49 | 7 | 17 | 167 |
+| Windows · da43658 | 64 | 63 | 64 | 16 |
+| Mac · da43658 | 46 | 7 | 19 | 134 |
+| Windows · 794284d | 64 | 64 | 63 | 16 |
+| Mac · 794284d | 57 | 60 | 44 | 36 |
+
+The zoom probe uses 60 wheel steps on the 10,001-file fixture. The latest probe reads the on-screen matrix, including the temporary layer transform. Earlier probes read the SVG transform directly. Frame rate is based on animation callbacks. Hosted runners vary, and the measurements do not represent every device.
+
+**Open issues.** Mac zoom reached 60 FPS, but the complete Mac interaction loop averaged 44 FPS and recorded 152 frame gaps over 100 ms. Windows refresh times varied from 141 to 256 ms across three runs. The single-edit fixture appends a comment without moving imports. Import, configuration and file-tree changes can need full resolution.
+
+The latest Mac working set peaked at 1,015 MiB and ended at 1,014 MiB. Windows peaked at 907 MiB and ended at 812 MiB. The Mac samples at cycles 80, 90 and 100 were 1,011, 1,014 and 1,014 MiB. Longer sessions on real projects still need testing.
 
 The working set sums Electron processes and may count shared pages more than once. The peak is the largest sample taken after a cycle. The app does not force garbage collection. A flat late sample cannot rule out a leak. Runner load, hardware and graphics acceleration can vary between jobs.
 
@@ -65,7 +102,8 @@ The installed-app smoke test and the stress run are separate. The stress run use
 
 1. Run `npm ci` and `npm test`. Run `node scripts/benchmark-graph.mjs` for cold and one-edit scanner results.
 2. Run `npm run build` and `npm run benchmark:desktop`. The benchmark opens a disposable profile, verifies page navigation, searches for a file on another page, checks six exact neighbors plus the selected node, checks visible edge indices and returns to Files. It samples memory without forcing collection.
-3. Run `npm run benchmark:readiness -- <folder> ...` on local checkouts or use the pinned large project workflow. Record misses, differing targets and unsupported inputs alongside match counts.
+3. Run `node scripts/benchmark-progressive.mjs` to exercise all five scan steps and the final 50,001-file cycle.
+4. Run `npm run benchmark:readiness -- <folder> ...` on local checkouts or use the pinned large project workflow. Record misses, differing targets and unsupported inputs alongside match counts.
 
 ## Remaining review sequence
 

@@ -126,7 +126,8 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run benchmark:architecture -- /path/to/axios /path/to/vue` | Check starting files, map size and evidence on the [same fixtures](docs/graph-benchmark.md) and Code Canvas |
 | `npm run benchmark:resolution -- /path/to/axios /path/to/vue` | [Compare source links and locations with TypeScript](docs/graph-benchmark.md) |
 | `npm run benchmark:readiness -- <folder> ...` | Compare scanned relative references with TypeScript and check warm scans and architecture maps |
-| `npm run benchmark:desktop` | After building, measure 10 search and focus cycles on 1,000 files, then 100 cycles on 10,001 files |
+| `npm run benchmark:desktop` | After building, measure idle and zoom frame rates, run 10 search and focus cycles on 1,000 files and 100 cycles on 10,001 files, then expand the index in Electron |
+| `node scripts/benchmark-progressive.mjs` | Verify five scans of a disposable 50,001-file import cycle, including late resolution and cache reuse |
 | `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
 | `npm run rebuild` | Optional local rebuild of node-pty with a native compiler |
 | `npm run icon` | Regenerate `build/icon.icns` from the rendered SVG |
@@ -328,7 +329,7 @@ For example, save `export { sum } from './math'` in `index.ts` beside `math.ts`.
 
 Resolution uses the nearest `tsconfig.json` or `jsconfig.json`, local config inheritance, `baseUrl`, exact and single-wildcard `paths`, and simple workspace globs in package manifests or `pnpm-workspace.yaml`. It can follow common package entries and export subpaths that point to indexed files. External packages, generated files outside the scan, custom bundler plugins and complex conditional exports can leave gaps. Package names without a local match are normally treated as external.
 
-The scanner skips symlinks, common dependency and output directories, and unsupported formats. It lists up to 12,000 files across up to 3,000 directories. It records up to 100,000 automatic links, 125,000 reference locations and 24,000 declarations. The per-file limit is 512 KiB. Once the 24 MiB detail budget fills, the scanner can read up to 128 MiB of additional JavaScript and TypeScript for file links alone. These scripts have no symbol or feature analysis. A partial map can omit dependencies even when the file appears in search. Check the warning and open a smaller folder if you need more detail. Computed imports and language-specific build rules may need manual links. The graph never executes project code.
+The scanner skips symlinks, common dependency and output directories, and unsupported formats. The first scan lists up to 12,000 files across up to 3,000 directories. When more files or directories are available, choose **Scan up to 24,000 files** above the map. Each step raises the file limit by 12,000 and the directory limit by 3,000, up to 60,000 files and 15,000 directories. The existing map stays visible until the worker returns. Search and link resolution then use the expanded index. The extra steps leave the following analysis limits in place. It records up to 100,000 automatic links, 125,000 reference locations and 24,000 declarations. The per-file limit is 512 KiB. Once the 24 MiB detail budget fills, the scanner can read up to 128 MiB of additional JavaScript and TypeScript for file links alone. These scripts have no symbol or feature analysis. A partial map can omit dependencies even when the file appears in search. Check the warning and open a smaller folder if you need more detail. Computed imports and language-specific build rules may need manual links. The graph never executes project code.
 
 ---
 
