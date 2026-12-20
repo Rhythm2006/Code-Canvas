@@ -217,7 +217,7 @@ export default function ContextPanel({ initialGoal = 'explain', trace, root, gra
       <div className="context-body">
         <aside>
           {(graph.limited || graph.errors > 0 || graph.skipped > 0) &&
-            <p role="status">Partial scan. Linked files and symbols may be missing.</p>
+            <p role="status">Partial scan. Linked files and symbols may be missing.</p>}
           <div className="context-row"><strong>Selected · {ids.length}/{maxFiles}</strong>
             <button disabled={off || !ids.length} onClick={() => { reset(); setIds([]); setExcerpts(new Map()) }}>Clear</button>
           </div>
