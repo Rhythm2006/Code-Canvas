@@ -61,7 +61,9 @@ async function benchmark(count, rounds) {
       const frames = []
       for (let i = 0; i <= 60; i++) {
         frames.push(await new Promise(resolve => requestAnimationFrame(resolve)))
-        transforms.add(world.getAttribute('transform'))
+        // Sample screen geometry, including the temporary compositor scale.
+        const matrix = world.getScreenCTM()
+        transforms.add([matrix.a,matrix.e,matrix.f].join(','))
         if (moving && i < 60) svg.dispatchEvent(new WheelEvent('wheel', {
           deltaY:i < 30 ? -8 : 8, clientX:box.left+box.width/2, clientY:box.top+box.height/2,
           cancelable:true, bubbles:true,
@@ -69,10 +71,26 @@ async function benchmark(count, rounds) {
       }
       return { fps: Math.round(60000 / (frames.at(-1)-frames[0])), transforms:transforms.size }
     },zoom)
+    const cameraPose = () => page.locator('.graph-world').evaluate(world => {
+      const m = world.getScreenCTM()
+      return [m.a,m.e,m.f]
+    })
+    const initialPose = await cameraPose()
     const idle = await frameProbe(false)
     const zoom = await frameProbe(true)
     assert.ok(zoom.transforms > 5, 'zoom must move the actual map')
     await settled()
+    const afterZoom = await cameraPose()
+    assert.ok(afterZoom.every((n,i) => Math.abs(n-initialPose[i]) < 0.1), 'reciprocal zoom drift')
+    const box = await page.locator('.graph-viewport').boundingBox()
+    await page.mouse.move(box.x + 12, box.y + 12)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 52, box.y + 32,{steps:8})
+    await page.mouse.up()
+    await settled()
+    const afterPan = await cameraPose()
+    assert.ok(Math.abs(afterPan[1]-afterZoom[1]-40)<1 && Math.abs(afterPan[2]-afterZoom[2]-20)<1, 'pan drift')
+    assert.equal(await page.locator('.graph-camera').evaluate(el => el.style.transform),'')
     await page.getByTitle('Fit all visible files',{exact:true}).click()
     await settled()
     const initialMiB = await memory()

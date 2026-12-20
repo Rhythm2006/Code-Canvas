@@ -8,6 +8,15 @@ const mix = (a, b, t) => t === 1 ? b : a + (b - a) * t
 // SVG's geometry. Pointer and wheel events coalesce into a single paint.
 export function graphMotion(svg, camera) {
   const world = svg.querySelector('.graph-world')
+  const layer = svg.parentElement
+  const viewport = layer.parentElement
+  let rendered, dense = false
+  function commitView() {
+    layer.style.transform = ''
+    const { x, y, k } = view
+    world.setAttribute('transform', 'translate(' + x + ' ' + y + ') scale(' + k + ')')
+    rendered = view
+  }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let points = new Map(), edges = [], ranked = []
   let model, view, target, motion, drag, hovered, highlighted
@@ -33,7 +42,7 @@ export function graphMotion(svg, camera) {
 
   function wheel(e) {
     e.preventDefault()
-    const box = svg.getBoundingClientRect()
+    const box = viewport.getBoundingClientRect()
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1)
     zoom(Math.exp(-delta * (e.ctrlKey ? .009 : .002)), e.clientX - box.left, e.clientY - box.top)
   }
@@ -97,7 +106,7 @@ export function graphMotion(svg, camera) {
       // views go straight to the final layout and retain eased camera motion.
       // The page ceiling is 160 files and 720 edges. Switch off per-path
       // transitions before a busy page overwhelms the compositor.
-      const dense = points.size + 2 * edges.length > 600
+      dense = points.size + 2 * edges.length > 600
       svg.toggleAttribute('data-dense', dense)
       const animate = !switchSpace && !reduced.matches && !dense
       if (animate && first && !camera.current && next.frames?.length && !next.filtered) {
@@ -137,7 +146,7 @@ export function graphMotion(svg, camera) {
     if (!view || first || switchSpace) {
       view = target
       // Set the first camera before the browser can paint at the origin.
-      world.setAttribute('transform', 'translate(' + view.x + ' ' + view.y + ') scale(' + view.k + ')')
+      commitView()
     }
     schedule()
   }
@@ -185,10 +194,21 @@ export function graphMotion(svg, camera) {
       const ease = 1 - Math.exp(-dt / 65)
       view = { x: mix(view.x, target.x, ease), y: mix(view.y, target.y, ease), k: mix(view.k, target.k, ease) }
     }
+    // Reuse the compositor layer during dense camera motion. The fixed
+    // viewport keeps pointer coordinates independent of temporary scaling.
+    // Always finish on native SVG geometry, including after a cancelled drag.
     const { x, y, k } = view
-    world.setAttribute('transform', 'translate(' + x + ' ' + y + ') scale(' + k + ')')
-    // Pan costs one group transform. Recalculate text placement only when
-    // crossing a zoom band, not once per node per wheel event.
+    if (dense && rendered && !motion && !reduced.matches &&
+        (view !== target || (drag?.moved && !drag.node))) {
+      const scale = k / rendered.k
+      const dx = x - rendered.x * scale
+      const dy = y - rendered.y * scale
+      layer.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(' + scale + ')'
+      if (view !== target) schedule()
+      return
+    }
+    commitView()
+    // Recalculate text placement only when crossing a zoom band.
     const level = 2 ** (Math.round(Math.log2(k) * 6) / 6)
     if (labelLevel !== level) {
       labelLevel = level
@@ -212,6 +232,7 @@ export function graphMotion(svg, camera) {
     const edge = e.target.closest('.graph-edge')
     // Grab the displayed position, even in the middle of a zoom.
     if (view !== target) camera.current = target = view
+    if (layer.style.transform) { commitView(); schedule() }
     drag = { pointer: e.pointerId, x: e.clientX, y: e.clientY, node, edge, view }
     svg.setPointerCapture(e.pointerId)
   }
@@ -257,6 +278,7 @@ export function graphMotion(svg, camera) {
     if (moved && node) drawDrag()
     drag = null
     svg.classList.remove('is-dragging')
+    if (layer.style.transform) schedule()
     hover(null)
     if (moved && node) {
       if (!cancel) model.onMove(node.id, { x: node.x, y: node.y })
@@ -271,12 +293,13 @@ export function graphMotion(svg, camera) {
     if (model && !camera.current) fit()
   })
   observer.observe(svg)
-  svg.addEventListener('wheel', wheel, { passive: false })
+  viewport.addEventListener('wheel', wheel, { passive: false })
   return {
     update, zoom, fit, start, move, end, hover,
     dispose() {
       observer.disconnect()
-      svg.removeEventListener('wheel', wheel)
+      layer.style.transform = ''
+      viewport.removeEventListener('wheel', wheel)
       cancelAnimationFrame(frame)
     },
   }

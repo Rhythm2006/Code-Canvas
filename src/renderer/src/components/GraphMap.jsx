@@ -132,24 +132,28 @@ function MapSurface(props) {
   useLayoutEffect(() => { motion.current.update(props) })
 
   return <>
-    <svg ref={svg} className="graph-map" aria-hidden={hidden} style={hidden ? { visibility: 'hidden' } : undefined}
-      width="100%" height="100%" aria-label={props.ariaLabel || (props.system ? "System areas and dependencies" : "Project files and connections")}
-      data-arrows={options.arrows || undefined} data-impact={impact || undefined}
+    <div className="graph-viewport" style={hidden ? { visibility: 'hidden' } : undefined}
       onPointerDown={e => { setSettings(false); motion.current.start(e) }} onPointerMove={e => motion.current.move(e)}
       onPointerUp={e => motion.current.end(e)} onPointerCancel={e => motion.current.end(e, true)}
       onLostPointerCapture={e => motion.current.end(e, true)} onPointerLeave={() => motion.current.hover(null)}>
-      <defs>
-        <marker id="edge-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse">
-          <path d="M0 0L8 4L0 8Z" fill="context-stroke" />
-        </marker>
-      </defs>
-      <g className="graph-world" ref={world}>
-        {paged && createPortal(
-          <PageMarks active={active} source={props.allNodes}><Marks model={props} motion={motion} /></PageMarks>, layer
-        )}
-        {!active && <Marks model={props} motion={motion} />}
-      </g>
-    </svg>
+      <div className="graph-camera">
+        <svg ref={svg} className="graph-map" aria-hidden={hidden}
+          width="100%" height="100%" aria-label={props.ariaLabel || (props.system ? "System areas and dependencies" : "Project files and connections")}
+          data-arrows={options.arrows || undefined} data-impact={impact || undefined}>
+          <defs>
+            <marker id="edge-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse">
+              <path d="M0 0L8 4L0 8Z" fill="context-stroke" />
+            </marker>
+          </defs>
+          <g className="graph-world" ref={world}>
+            {paged && createPortal(
+              <PageMarks active={active} source={props.allNodes}><Marks model={props} motion={motion} /></PageMarks>, layer
+            )}
+            {!active && <Marks model={props} motion={motion} />}
+          </g>
+        </svg>
+      </div>
+    </div>
     {!hidden && <>
       <div className="graph-tools">
         <button onClick={() => motion.current.zoom(1.32)} title="Zoom in">+</button>
