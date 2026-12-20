@@ -45,6 +45,7 @@ async function benchmark(count, rounds) {
     await page.locator('[data-node="item0.ts"]').waitFor({state:'attached'})
     await settled()
     const graphMs = Math.round(performance.now() - startGraph)
+    assert.equal(await page.locator('.graph-map[data-dense]').count(),1)
     await page.getByRole('button',{name:'Next map page'}).click()
     await settled()
     assert.equal(await page.locator('[data-node="item0.ts"]').count(),0)

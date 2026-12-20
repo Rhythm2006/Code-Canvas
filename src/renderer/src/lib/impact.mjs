@@ -18,7 +18,8 @@ function walk(start, adjacency) {
   return { distance, parent }
 }
 
-export function analyzeImpact(start, links) {
+// Reuse adjacency across selections, scoped to the current link array.
+export function indexImpact(links) {
   const forward = new Map()
   const reverse = new Map()
   for (const link of links) {
@@ -29,6 +30,14 @@ export function analyzeImpact(start, links) {
     forward.get(source).push(target)
     reverse.get(target).push(source)
   }
+  return start => traceImpact(start, forward, reverse)
+}
+
+export function analyzeImpact(start, links) {
+  return indexImpact(links)(start)
+}
+
+function traceImpact(start, forward, reverse) {
   const { distance, parent } = walk(start, reverse)
   const reachable = walk(start, forward).distance
   const cycle = new Set()

@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, useState } from 'react'
+import { useImperativeHandle, useMemo, useRef, useState } from 'react'
 
 const page = 25
 // Keep keystrokes local. The SVG may have thousands of paths and should
@@ -16,12 +16,19 @@ export default function FileSearch({ ref, nodes, select, openFeatures }) {
   }
   useImperativeHandle(ref, () => ({ query, clear: () => change('') }))
   const term = query.trim().toLowerCase()
-  const matches = term ? nodes.filter(n => n.id.toLowerCase().includes(term)) : []
-  const rank = n => {
-    const name = n.id.toLowerCase()
-    return name === term ? 0 : name.endsWith('/' + term) ? 1 : name.split('/').pop().startsWith(term) ? 2 : 3
-  }
-  matches.sort((a,b) => rank(a) - rank(b))
+  const matches = useMemo(() => {
+    if (!term) return []
+    // Stable ranking without repeatedly lowercasing paths in a comparator.
+    const buckets = [[], [], [], []]
+    for (const node of nodes) {
+      const path = node.id.toLowerCase()
+      if (!path.includes(term)) continue
+      const rank = path === term ? 0 : path.endsWith('/' + term) ? 1 :
+        path.startsWith(term, path.lastIndexOf('/') + 1) ? 2 : 3
+      buckets[rank].push(node)
+    }
+    return buckets.flat()
+  }, [nodes, term])
   const index = Math.min(active,matches.length - 1)
   function navigate(event) {
     if (!term || event.nativeEvent.isComposing) return

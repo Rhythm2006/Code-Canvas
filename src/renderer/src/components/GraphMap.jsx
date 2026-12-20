@@ -38,8 +38,15 @@ export default function GraphMap(props) {
   const compact = props.filtered && props.allNodes?.length > pageSize
   const reveal = selection && (selection !== cursor.selection || nodes !== cursor.nodes)
   const page = reveal ? Math.floor(nodes.findIndex(n => n.id === selection) / pageSize) : cursor.page
-  const result = useMemo(() => graphPage(nodes, links, page, selection, pins, compact),
-    [nodes, links, page, selection, pins, compact])
+  // Keep geometry stable when selection only changes the inspector. A
+  // compact focus, an off-page hub or a clipped edge set needs its own slice.
+  const base = useMemo(() => graphPage(nodes, links, page), [nodes, links, page])
+  const result = useMemo(() => {
+    if (compact || (selection && (base.clipped || !base.nodes.some(n => n.id === selection)))) {
+      return graphPage(nodes, links, page, selection, pins, compact)
+    }
+    return base
+  }, [base, nodes, links, page, selection, pins, compact])
   const { index, pages, clipped } = result
   useLayoutEffect(() => {
     if (cursor.page !== index) camera.current = null

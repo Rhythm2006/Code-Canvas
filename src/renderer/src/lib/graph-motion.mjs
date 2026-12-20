@@ -90,7 +90,9 @@ export function graphMotion(svg, camera) {
       motion = null
       // Thousands of SVG path mutations per frame can stall input. Dense
       // views go straight to the final layout and retain eased camera motion.
-      const dense = points.size + 2 * edges.length > 1800
+      // The page ceiling is 160 files and 720 edges. Switch off per-path
+      // transitions before a busy page overwhelms the compositor.
+      const dense = points.size + 2 * edges.length > 600
       svg.toggleAttribute('data-dense', dense)
       const animate = !reduced.matches && !dense
       if (animate && first && !camera.current && next.frames?.length && !next.filtered) {

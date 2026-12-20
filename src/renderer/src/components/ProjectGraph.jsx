@@ -1,7 +1,7 @@
 import GraphList from './GraphList'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { edgeId, edgeLabel, LinkEvidence } from './GraphEdges'
-import { analyzeImpact, isDependency } from '../lib/impact.mjs'
+import { indexImpact, isDependency } from '../lib/impact.mjs'
 import { initialFolders } from '../lib/architecture.mjs'
 import Architecture from './Architecture'
 import Features from './Features'
@@ -146,7 +146,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     if (exact > 0) matches.unshift(...matches.splice(exact, 1))
     return matches
   }, [selection, graph.links, graph.nodes, targetFilter])
-  const analysis = useMemo(() => selection && analyzeImpact(selection, graph.links), [selection, graph.links])
+  const impactFor = useMemo(() => indexImpact(graph.links), [graph.links])
+  const analysis = useMemo(() => selection && impactFor(selection), [selection, impactFor])
   const showingImpact = impact && !!selection
   const path = showingImpact && trace && analysis.distance.get(trace) <= depth ? analysis.pathToStart(trace) : []
   const route = new Map(path.map((id, i) => [id, path[i + 1]]))
