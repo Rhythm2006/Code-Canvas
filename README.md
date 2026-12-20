@@ -59,7 +59,7 @@ The editor includes multi-file projects with a file tree, a genuine shell in the
 | Editor | Monaco Editor (`@monaco-editor/react`) |
 | Canvas | Excalidraw (MIT) |
 | Terminal | `@xterm/xterm` + node-pty |
-| Graph | Babel parser + D3 force layout in a background worker |
+| Graph | Babel parser, D3 force layout for small views and paged layouts for larger maps |
 | Packaging | electron-builder (Windows NSIS `.exe`, macOS `.dmg`) |
 
 ---
@@ -126,7 +126,7 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run benchmark:architecture -- /path/to/axios /path/to/vue` | Check starting files, map size and evidence on the [same fixtures](docs/graph-benchmark.md) and Code Canvas |
 | `npm run benchmark:resolution -- /path/to/axios /path/to/vue` | [Compare source links and locations with TypeScript](docs/graph-benchmark.md) |
 | `npm run benchmark:readiness -- <folder> ...` | Compare scanned relative references with TypeScript and check warm scans and architecture maps |
-| `npm run benchmark:desktop` | After building, measure ten searches and focus cycles with 1,000 files and 2,990 connections |
+| `npm run benchmark:desktop` | After building, measure 10 search and focus cycles on 1,000 files, then 100 cycles on 10,001 files |
 | `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
 | `npm run rebuild` | Optional local rebuild of node-pty with a native compiler |
 | `npm run icon` | Regenerate `build/icon.icns` from the rendered SVG |
@@ -170,6 +170,7 @@ Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Ma
 - **Explore by hovering.** Bigger dots have more connections. Hover a file to see its direct neighbors and dim the rest. Zoom at the pointer to reveal more names. Click a line to inspect it. Tab and Enter also work.
 - **Follow dependencies.** An arrow from `main.ts` to `utils.ts` means that `main.ts` references `utils.ts`. Select a file to see **Outgoing** links and **Backlinks**. Backlinks include code, notes and manual links. **Focus** shows just the selected file and its direct neighbors. **Open file** takes you to the editor.
 - **Add a link.** Select a node, choose a destination under **Add connection**, and click **Link**. A dashed line marks the new relationship. Use **×** beside a manual link to remove it. Automatic links follow the source code.
+- **Explore large maps.** Use the arrows at the bottom to browse pages of 160 nodes. The selected node can stay visible as an extra node on another page. Lines connect visible nodes only. A notice appears if more than 720 lines would be drawn. Search jumps to a file’s page. Choose **Focus** to bring in direct neighbors from other pages, or use **Outgoing** and **Backlinks** to follow individual connections. The inspector and impact analysis use the complete scan.
 - **Organize the view.** Drag a node to pin its position, drag the background to pan, and scroll to zoom. **Fit** centers the current view. The sliders button opens **Graph settings**. Turn on permanent arrows or file-type colors there. **Auto layout** clears all pins. Hide **Isolated files** to reduce clutter. Use the search box to locate any indexed path, including hidden nodes.
 - **Share your map.** **Export graph PNG** captures the current workspace. Manual links and positions live in `.sketch/graph.json` as project-relative paths. They travel with the folder between operating systems. Renames and deletions in the Explorer update those paths. Renaming a file does not rewrite source imports.
 
@@ -246,7 +247,7 @@ For example, in Axios v1.7.9 search for `request`, choose `Axios.request` and tr
 
 ### Find your way around a project
 
-Open **Graph → Architecture → System** for a local map of the project. This is the first graph view for projects with at least 20 indexed files, a detected code dependency and no saved groups or layouts. **Files** still shows the full graph. No AI model, network service or API key is required.
+Open **Graph → Architecture → System** for a local map of the project. This is the first graph view for projects with at least 20 indexed files, a detected code dependency and no saved groups or layouts. **Files** lets you search the entire index and browse large maps page by page. No AI model, network service or API key is required.
 
 1. Pick a file under **Where to start**. A declared file matches an indexed path in a package manifest. Suggestions use filenames, source dependencies and re-exports between packages. For example, Axios declares `index.js` as an export. Its import leads to `lib/axios.js`.
 2. Select an area to see its dependencies and the areas that use it. Select an arrow, then a file pair, to inspect the original relationship. Use **Explore** to look inside a group. The breadcrumb above the map takes you back up. Counts and arrows cover only the current view.
@@ -327,7 +328,7 @@ For example, save `export { sum } from './math'` in `index.ts` beside `math.ts`.
 
 Resolution uses the nearest `tsconfig.json` or `jsconfig.json`, local config inheritance, `baseUrl`, exact and single-wildcard `paths`, and simple workspace globs in package manifests or `pnpm-workspace.yaml`. It can follow common package entries and export subpaths that point to indexed files. External packages, generated files outside the scan, custom bundler plugins and complex conditional exports can leave gaps. Package names without a local match are normally treated as external.
 
-The scanner skips symlinks, common dependency and output directories, and unsupported formats. It indexes up to 1,000 files, 3,000 directories and 6,000 automatic links, 24,000 source ranges and 24,000 declarations, reading up to 512 KiB per source file and 24 MiB total. The view reports skipped files and parse issues. Computed imports and language-specific build rules may need manual links. The graph never executes project code.
+The scanner skips symlinks, common dependency and output directories, and unsupported formats. It lists up to 12,000 files across up to 3,000 directories. It records up to 100,000 automatic links, 125,000 reference locations and 24,000 declarations. The per-file limit is 512 KiB. Once the 24 MiB detail budget fills, the scanner can read up to 128 MiB of additional JavaScript and TypeScript for file links alone. These scripts have no symbol or feature analysis. A partial map can omit dependencies even when the file appears in search. Check the warning and open a smaller folder if you need more detail. Computed imports and language-specific build rules may need manual links. The graph never executes project code.
 
 ---
 
