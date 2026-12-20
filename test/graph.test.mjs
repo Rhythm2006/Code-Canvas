@@ -350,3 +350,29 @@ test('source folders are indexed before large support trees', async t => {
   assert.equal(nodes.length,4)
   assert.equal(nodes[0],'src/core/deep/start.ts')
 })
+
+test('a large script tree preserves links beyond the detail budget and refreshes after shrink', async t => {
+  const files = {}
+  const content = '/*' + ' '.repeat(512 * 1024 - 4) + '*/'
+  for (let i = 0; i < 48; i++) files['pad' + i + '.ts'] = content
+  files['target.ts'] = 'export const value = 42'
+  files['view.ts'] = "import { value } from './target'\nexport const shown = value"
+  const root = await project(t, files)
+  const cache = {}, state = { links: [], positions: {} }
+  const run = () => buildGraph(root, state, cache, true)
+  const first = await run()
+  assert.deepEqual(first.coverage, { analyzed:50, linksOnly:2 })
+  assert.equal(first.limited,true)
+  assert.equal(first.features.limited,true)
+  assert.equal(first.skipped,0)
+  assert.equal(first.links[0].target,'target.ts')
+  assert.equal(first.links[0].occurrences[0].startLineNumber,1)
+  assert.equal(first.links[0].occurrences[0].bindings,undefined)
+  assert.deepEqual(first.symbols['target.ts'],[])
+  assert.equal((await run()).stats.parses,0)
+  await writeFile(join(root,'pad0.ts'), '// shorter')
+  const smaller = await run()
+  assert.equal(smaller.coverage.linksOnly,0)
+  assert.equal(smaller.symbols['target.ts'][0].name,'value')
+  assert.equal(smaller.links[0].occurrences[0].bindings[0].name,'value')
+})

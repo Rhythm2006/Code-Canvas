@@ -1,5 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 
+// Large checkouts can put thousands of siblings in a single directory.
+// Mount a bounded first batch at every level, including the project root.
+function TreeEntries({ entries, ...props }) {
+  const [limit, setLimit] = useState(200)
+  function more(event) {
+    const last = event.currentTarget.previousElementSibling
+    setLimit(value => value + 200)
+    requestAnimationFrame(() => last?.nextElementSibling?.querySelector('.tree-row')?.focus())
+  }
+  return <>
+    {entries.slice(0,limit).map(entry => <TreeNode key={entry.path} entry={entry} {...props} />)}
+    {entries.length > limit && <button type="button" className="tree-more" onClick={more}
+      onKeyDown={event => {
+        if (event.key === 'ArrowUp') {
+          event.preventDefault()
+          event.currentTarget.previousElementSibling?.querySelector('.tree-row')?.focus()
+        } else if (event.key === 'ArrowDown') {
+          event.preventDefault()
+          more(event)
+        }
+      }}>
+      Show {Math.min(200, entries.length - limit)} more · {entries.length - limit} remaining
+    </button>}
+  </>
+}
+
 function TreeNode({ entry, onOpen, onContextMenu, onKeyDown, depth, version, drawingPaths }) {
   const [open, setOpen] = useState(false)
   const [children, setChildren] = useState([])
@@ -51,19 +77,8 @@ function TreeNode({ entry, onOpen, onContextMenu, onKeyDown, depth, version, dra
           </span>
         )}
       </div>
-      {open &&
-        children.map((c) => (
-          <TreeNode
-            key={c.path}
-            entry={c}
-            onOpen={onOpen}
-            onContextMenu={onContextMenu}
-            onKeyDown={onKeyDown}
-            depth={depth + 1}
-            version={version}
-            drawingPaths={drawingPaths}
-          />
-        ))}
+      {open && <TreeEntries entries={children} onOpen={onOpen} onContextMenu={onContextMenu}
+        onKeyDown={onKeyDown} depth={depth + 1} version={version} drawingPaths={drawingPaths} />}
     </div>
   )
 }
@@ -114,7 +129,7 @@ export default function FileTree({
   const openMenu = (e, entry) => setMenu({ x: e.clientX, y: e.clientY, entry })
 
   // --- keyboard navigation --------------------------------------------------
-  const rows = () => Array.from(treeRef.current?.querySelectorAll('.tree-row') ?? [])
+  const rows = () => Array.from(treeRef.current?.querySelectorAll('.tree-row, .tree-more') ?? [])
 
   const focusRow = (row) => {
     if (!row) return
@@ -213,18 +228,8 @@ export default function FileTree({
         }
       }}
     >
-      {entries.map((e) => (
-        <TreeNode
-          key={e.path}
-          entry={e}
-          onOpen={onOpen}
-          onContextMenu={openMenu}
-          onKeyDown={onKeyDown}
-          depth={0}
-          version={version}
-          drawingPaths={drawingPaths}
-        />
-      ))}
+      <TreeEntries key={root} entries={entries} onOpen={onOpen} onContextMenu={openMenu}
+        onKeyDown={onKeyDown} depth={0} version={version} drawingPaths={drawingPaths} />
       {entries.length === 0 && <p className="muted">Empty folder</p>}
 
       {menu && (

@@ -103,7 +103,10 @@ function TaskForm({ plan, reveal }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty, saving])
   const suggestions = useMemo(() => relatedFiles(draft.files, plan.links, available), [draft.files,plan.links,available])
-  const candidates = [...available].filter(id => !draft.files.includes(id) && id.toLowerCase().includes(filter.trim().toLowerCase()))
+  const term = filter.trim().toLowerCase()
+  const candidates = [...available].filter(id => !draft.files.includes(id) && id.toLowerCase().includes(term))
+  const exact = candidates.findIndex(id => id.toLowerCase() === term)
+  if (exact > 0) candidates.unshift(...candidates.splice(exact, 1))
   const waiting = draft.requires.filter(id => byId.get(id)?.status !== 'done')
   function related(task, removable) {
     return <div className="workspace-row task-relation" key={task.id}>
@@ -140,6 +143,7 @@ function TaskForm({ plan, reveal }) {
             {available.has(id) ? '↗ ' : 'Unavailable · '}{id}</button>
           <button type="button" aria-label={'Unlink ' + id} onClick={() => remove('files',id)}>×</button>
         </div>)}
+        {candidates.length > 100 && <small>Showing 100 of {candidates.length} matches. Filter by path for more.</small>}
         <div className="task-pick">
           <input aria-label="Filter project files" placeholder="Filter by path…" value={filter}
             onChange={e => setFilter(e.target.value)} />
@@ -149,7 +153,7 @@ function TaskForm({ plan, reveal }) {
           }}>
             <option value="">{candidates.length ? '+ Link file or note' : 'No matches'}</option>
             {[true,false].map(md => <optgroup key={String(md)} label={md ? 'Markdown notes' : 'Project files'}>
-              {candidates.filter(id => note(id) === md).map(id => <option key={id}>{id}</option>)}
+              {candidates.slice(0, 100).filter(id => note(id) === md).map(id => <option key={id}>{id}</option>)}
             </optgroup>)}
           </select>
         </div>

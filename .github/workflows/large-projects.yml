@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['feature/phase-9-1-performance']
-    paths: ['.github/workflows/large-projects.yml']
+    paths: ['.github/workflows/large-projects.yml', 'scripts/benchmark-readiness.mjs', 'src/main/graph.mjs']
 
 permissions:
   contents: read

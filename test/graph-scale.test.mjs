@@ -53,3 +53,13 @@ test('focused hubs keep edges to subsequent pages and dense clipping favors the 
   assert.equal(view.links.length, edgeLimit)
   assert.equal(view.links.filter(l => l.source === selected || l.target === selected).length,78)
 })
+
+test('a compact focus centers its selected file and separates the spokes', () => {
+  const nodes = paths.slice(0,7).map(id => ({ id }))
+  const center = paths[3]
+  const page = graphPage(nodes, [], 0, center, new Set(), true)
+  assert.deepEqual(page.nodes[3], { id: center, x: 0, y: 0 })
+  const angles = page.nodes.filter(n => n.id !== center).map(n => Math.atan2(n.y,n.x))
+  assert.equal(new Set(angles).size, 6)
+  assert.equal(nodes[3].x, undefined)
+})

@@ -3,6 +3,7 @@ import { projectHints } from './project-hints.mjs'
 import { readFile, readdir, lstat } from 'node:fs/promises'
 import { posix, join } from 'node:path'
 import { analyzeScript, isScript, revisionOf } from './script-analysis.mjs'
+import { pageSize } from '../shared/graph-page.mjs'
 import { layout } from '../shared/layout.mjs'
 import { IGNORED } from './ignored.mjs'
 import { createResolver, isMetadata, parseMetadata } from './module-resolution.mjs'
@@ -12,8 +13,10 @@ export { layout }
 const skip = new Set([...IGNORED, 'build', 'release', 'target', 'coverage', '.next', '__pycache__', '.venv', 'venv', 'vendor'])
 const textFile = /\.(?:py|md|mdx|markdown|css|scss|html?|json|ya?ml|c|cc|cpp|cxx|hpp|h|java|go|rs|rb|php|sh|txt|sql|xml|toml|vue|svelte)$/i
 const maxFiles = 12000
-const maxLinks = 48000
-const maxReferences = 96000
+const maxLinks = 100000
+const maxReferences = 125000
+const detailBytes = 24 * 1024 * 1024
+const extraScriptBytes = 128 * 1024 * 1024
 
 // Overlap filesystem round trips, preserving scan order and byte budgets.
 // Resolve every operation in a batch before consuming individual results.
@@ -141,7 +144,7 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
   let unresolved = 0
   let computed = 0
   let occurrenceCount = 0
-  let bytes = 0
+  let bytes = 0, extraBytes = 0, linksOnlyCount = 0
   let errors = 0
   const metadata = new Map()
   const configIssues = new Set()
@@ -159,13 +162,27 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
       modified[source] = Number(info.mtimeMs)
       if (!config && !isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
       const size = Number(info.size)
-      if (!info.isFile() || size > 512 * 1024 || bytes + size > 24 * 1024 * 1024) {
+      if (!info.isFile() || size > 512 * 1024) {
         result.skipped++
         continue
       }
-      bytes += size
-      const stamp = [info.ino, size, info.mtimeNs, info.ctimeNs].join(':')
-      const trace = withFeatures && isScript(source) && fileRole(source) === 'Source'
+      // Keep the full-detail budget fixed. Beyond it, parse scripts one at
+      // a time, retaining file references and locations only. Never keep
+      // their source, AST, symbols, binding tables or feature records.
+      const linksOnly = bytes + size > detailBytes
+      if (linksOnly) {
+        result.limited = true
+        if (config || !isScript(source) || extraBytes + size > extraScriptBytes) {
+          result.skipped++
+          continue
+        }
+        extraBytes += size
+        if (features) features.limited = true
+      } else bytes += size
+      const stamp = [info.ino, size, info.mtimeNs, info.ctimeNs, linksOnly].join(':')
+      const wantsFeatures = withFeatures && isScript(source) && fileRole(source) === 'Source'
+      const trace = wantsFeatures && !linksOnly && featureBudget > 0
+      if (wantsFeatures && !trace) features.limited = true
       let entry = previous?.get(source)
       if (entry?.stamp === stamp && !(trace && !entry.analysis?.features)) {
         stats.cacheHits++
@@ -184,11 +201,12 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
           }
         } else if (isScript(source)) {
           stats.parses++
-          entry = { stamp, analysis: analyzeScript(source, text, trace ? Math.max(0, featureBudget) : undefined) }
+          entry = { stamp, analysis: analyzeScript(source, text, trace ? featureBudget : undefined, linksOnly) }
         } else {
           entry = { stamp, text, revision: revisionOf(text) }
         }
       }
+      if (linksOnly) linksOnlyCount++
       const facts = entry.analysis?.features
       if (facts) {
         const size = facts.items.length + facts.calls.length
@@ -261,7 +279,8 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
   const links = [...edges.values(), ...manual]
   // Keep the current map stable across source edits and manual links.
   // Include manual edges in fresh layouts and explicit Auto layout requests.
-  const layoutKey = JSON.stringify([paths, Array.from(edges.values(), l => [l.source, l.target])])
+  const layoutKey = paths.length > pageSize ? JSON.stringify(paths)
+    : JSON.stringify([paths, Array.from(edges.values(), l => [l.source, l.target])])
   const pins = Object.keys(state.positions)
   stats.layoutReused = cache.root === root && cache.layoutKey === layoutKey &&
     cache.pins.every(id => Object.hasOwn(state.positions, id))
@@ -274,6 +293,7 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false) 
       })
     : layout(paths, links, state.positions, frames)
   Object.assign(cache, { root, files, layoutKey, nodes, pins })
-  return { features, packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
+  const coverage = { analyzed: Object.keys(revisions).length, linksOnly: linksOnlyCount }
+  return { coverage, features, packages: projectHints(metadata, find), nodes, links, frames, pins, stats, modified, revisions, symbols, computed, unresolved, missingImports,
     configIssues: [...configIssues], errors, skipped: result.skipped, limited: result.limited }
 }

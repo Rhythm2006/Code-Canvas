@@ -141,8 +141,10 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     if (!selection) return []
     const existing = new Set(graph.links.filter(l => l.source === selection && l.kind === 'manual').map(l => l.target))
     const term = targetFilter.trim().toLowerCase()
-    return graph.nodes.filter(n => n.id !== selection && !existing.has(n.id) && n.id.toLowerCase().includes(term))
-      .sort((a, b) => Number(b.id.toLowerCase() === term) - Number(a.id.toLowerCase() === term))
+    const matches = graph.nodes.filter(n => n.id !== selection && !existing.has(n.id) && n.id.toLowerCase().includes(term))
+    const exact = matches.findIndex(n => n.id.toLowerCase() === term)
+    if (exact > 0) matches.unshift(...matches.splice(exact, 1))
+    return matches
   }, [selection, graph.links, graph.nodes, targetFilter])
   const analysis = useMemo(() => selection && analyzeImpact(selection, graph.links), [selection, graph.links])
   const showingImpact = impact && !!selection
@@ -283,13 +285,16 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const notice = [
     workspaceError && 'Workspace unavailable. ' + workspaceError,
     error || graph.warning,
-    graph.limited && 'Partial map · Scan limit reached. Open a smaller project folder for more detail.',
+    (graph.limited || graph.skipped > 0 || graph.errors > 0) && graph.coverage &&
+      `Partial map · Checked links in ${graph.coverage.analyzed} of ${graph.nodes.length} listed files`,
+    graph.coverage?.linksOnly > 0 && `${graph.coverage.linksOnly} files have links only, without symbols`,
+    graph.limited && 'Scan limit reached. Open a smaller folder for more detail.',
     graph.nodes.some(n => /\.(go|rs|java|vue|svelte|php|rb)$/i.test(n.id)) &&
       'Some files are shown without import analysis. Use manual links for unsupported languages.',
     graph.unresolved > 0 && `${graph.unresolved} unresolved local imports`,
     graph.configIssues?.length > 0 && `${graph.configIssues.length} incomplete configurations`,
     graph.computed > 0 && `${graph.computed} computed imports skipped`,
-    graph.skipped > 0 && `${graph.skipped} large or unreadable items skipped`,
+    graph.skipped > 0 && `${graph.skipped} items skipped (size, scan budget or read errors)`,
     graph.errors > 0 && `${graph.errors} files with syntax errors`,
   ].filter(Boolean).join(' · ')
 
@@ -426,7 +431,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
             <p>Dotted links carry types only. Impact excludes these links.</p>}
           <Relations title="Outgoing" links={outgoing} field="target" onSelect={id => select(id, true)} onInspect={inspect} onRemove={l => edit({ ...l, type: 'unlink' })} />
           <Relations title="Backlinks" links={incoming} field="source" onSelect={id => select(id, true)} onInspect={inspect} onRemove={l => edit({ ...l, type: 'unlink' })} />
-          {!incoming.length && !outgoing.length && <p>No links yet.</p>}
+          {!incoming.length && !outgoing.length && <p>{graph.limited || graph.errors || graph.skipped
+            ? 'No links found in this partial scan.' : 'No links yet.'}</p>}
           </>}
         </aside>}
       </div>

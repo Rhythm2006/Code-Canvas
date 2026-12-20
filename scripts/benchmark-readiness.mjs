@@ -80,5 +80,5 @@ for (const path of process.argv.slice(2)) {
   const score=compare(root,graph)
   console.log(JSON.stringify({project:basename(root),files:graph.nodes.length,links:graph.links.length,
     entry:summary.entries[0],limited:graph.limited,errors:graph.errors,skipped:graph.skipped,
-    cold,warm,reparsed:again.stats.parses,...score}))
+    coverage:graph.coverage,cold,warm,reparsed:again.stats.parses,...score}))
 }

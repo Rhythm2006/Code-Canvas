@@ -79,7 +79,7 @@ function declarations(id, body) {
 
 // Only extract facts from the syntax tree. Resolution depends on other files
 // and must run again even when this source file hasn't changed.
-export function analyzeScript(id, text, featureBudget) {
+export function analyzeScript(id, text, featureBudget, linksOnly = false) {
   const ast = parseScript(id, text, { errorRecovery:true, createImportExpressions:true })
   const refs = []
   let computed = 0
@@ -97,7 +97,7 @@ export function analyzeScript(id, text, featureBudget) {
         (node.specifiers?.length && node.specifiers.every(s => s.importKind === 'type' || s.exportKind === 'type')))
       location.typeOnly = true
     const bindings = []
-    if (node.importKind !== 'type' && node.exportKind !== 'type') {
+    if (!linksOnly && node.importKind !== 'type' && node.exportKind !== 'type') {
       for (const s of node.specifiers || []) {
         if (s.importKind === 'type' || s.exportKind === 'type') continue
         if (s.type === 'ImportDefaultSpecifier') bindings.push({ name: 'default', local: s.local.name })
@@ -135,5 +135,5 @@ export function analyzeScript(id, text, featureBudget) {
     } catch { /* A scope analysis failure should leave file links intact. */ }
     features ??= { items:[], calls:[], skipped:true }
   }
-  return { refs, computed, features, symbols: declarations(id, ast.program.body), invalid: ast.errors.length > 0, revision: revisionOf(text) }
+  return { refs, computed, features, symbols: linksOnly ? [] : declarations(id, ast.program.body), invalid: ast.errors.length > 0, revision: revisionOf(text) }
 }
