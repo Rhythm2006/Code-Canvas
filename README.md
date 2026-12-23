@@ -127,6 +127,7 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run benchmark:resolution -- /path/to/axios /path/to/vue` | [Compare source links and locations with TypeScript](docs/graph-benchmark.md) |
 | `npm run benchmark:readiness -- <folder> ...` | Compare scanned relative references with TypeScript and check warm scans and architecture maps |
 | `npm run benchmark:desktop` | After building, measure idle and zoom frame rates, run 10 search and focus cycles on 1,000 files and 100 cycles on 10,001 files, then expand the index in Electron |
+| `npm run benchmark:session -- <large-folder> <second-folder> [rounds] [minimumPaths]` | After building, alternate between two local checkouts, expand the map, preview 12 files in AI context and verify refresh and project switching. Defaults to five rounds and at least 50,000 paths in the first folder. [Results and limits](RELEASE-CHECKLIST.md#real-desktop-sessions) |
 | `node scripts/benchmark-progressive.mjs` | Verify five scans of a disposable 50,001-file import cycle, including late resolution and cache reuse |
 | `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
 | `npm run rebuild` | Optional local rebuild of node-pty with a native compiler |
