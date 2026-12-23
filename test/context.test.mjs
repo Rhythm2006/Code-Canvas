@@ -236,3 +236,14 @@ test('grounded questions prefer the exact declaration case and withhold live mea
   }
   assert.equal(selection('const timeout = 50','What is timeout in production?').local.hits.length,0)
 })
+
+test('context membership checks include late pages and reject missing or duplicate selections', () => {
+  const nodes = Array.from({length:60000},(_,i) => ({id:'file'+i+'.ts'}))
+  const project = {nodes,links:[],symbols:{}}
+  const selected = ['file59999.ts','file0.ts']
+  assert.match(buildBrief(project, selected).prompt, /file59999\.ts/)
+  assert.throws(() => buildBrief(project, [...selected, 'removed.ts']), /eligible project files/)
+  assert.throws(() => buildBrief(project, [...selected, 'file0.ts']), /eligible project files/)
+  nodes.pop()
+  assert.throws(() => buildBrief(project, selected), /eligible project files/)
+})

@@ -7,10 +7,16 @@ const verbs = { import: 'imports', 're-export': 're-exports from', require: 'req
   include: 'includes', reference: 'references', manual: 'has a manual link to' }
 
 export function buildBrief(graph, ids, goal = 'explain', question = '', excerpts = new Map(), grounded = false, trace = []) {
-  const available = new Set(graph.nodes.map(n => n.id))
   const selected = new Set(ids)
+  const invalid = 'Choose up to 12 eligible project files.'
   if (!ids.length || ids.length > maxFiles || selected.size !== ids.length ||
-      ids.some(id => !available.has(id) || !allowedPath(id))) throw new Error('Choose up to 12 eligible project files.')
+      ids.some(id => !allowedPath(id))) throw new Error(invalid)
+  // Verify membership without duplicating the entire index on each keystroke.
+  const missing = new Set(selected)
+  for (const node of graph.nodes) {
+    if (missing.delete(node.id) && !missing.size) break
+  }
+  if (missing.size) throw new Error(invalid)
   if (!Object.hasOwn(goals,goal) || question.length > 600 || unsafeText(question))
     throw new Error('Check your question for sensitive data or excessive length.')
   const links = graph.links.filter(l => selected.has(l.source) && selected.has(l.target))

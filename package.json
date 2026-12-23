@@ -29,6 +29,7 @@
     "test": "node --test",
     "postinstall": "node scripts/prepare-terminal.cjs",
     "test:desktop": "node scripts/desktop-smoke.cjs",
+    "benchmark:session": "node scripts/benchmark-session.cjs",
     "benchmark:desktop": "node scripts/benchmark-desktop.cjs",
     "benchmark:readiness": "node scripts/benchmark-readiness.mjs",
     "benchmark:context": "node scripts/benchmark-context.mjs",

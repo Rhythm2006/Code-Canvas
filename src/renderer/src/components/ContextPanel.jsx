@@ -111,8 +111,19 @@ export default function ContextPanel({ initialGoal = 'explain', trace, root, gra
     }
     return connected
   }, [ids,graph])
-  const choices = eligible.filter(id => !ids.includes(id) && id.toLowerCase().includes(filter.trim().toLowerCase()))
-    .sort((a,b) => Number(nearby.has(b)) - Number(nearby.has(a)))
+  // Keep the scan order within each group. Changing the question or
+  // preview tab should never sort tens of thousands of paths again.
+  const choices = useMemo(() => {
+    const term = filter.trim().toLowerCase()
+    const selected = new Set(ids)
+    const linked = [], rest = []
+    for (const id of eligible) {
+      if (selected.has(id) || (term && !id.toLowerCase().includes(term))) continue
+      if (nearby.has(id)) linked.push(id)
+      else rest.push(id)
+    }
+    return linked.length ? linked.concat(rest) : rest
+  }, [eligible, ids, filter, nearby])
   const { brief, warning } = useMemo(() => {
     if (stale) return { warning:'Graph changed. Reopen AI context to review the latest source.' }
     if (!ids.length) return {}
