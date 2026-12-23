@@ -27,7 +27,7 @@ const Connections = memo(function Connections({ captions, links, inspected, rout
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inspectRef.current(link) }
       }}>
       <title>{label}</title>
-      <path className="edge-hit" stroke="transparent" strokeWidth="12" />
+      <path className="edge-hit" pointerEvents="stroke" stroke="none" strokeWidth="12" />
       <path className="edge-line" />
     </g>
   })
@@ -101,7 +101,7 @@ function Marks({ model: props, motion }) {
         <title>{state ? name + ' · Tasks · ' + labels[state] : name}</title>
         {state && <circle data-task-status={state} r={r + 7} fill="none" stroke={statusColors[state]}
           strokeWidth="1.75" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
-        <circle r={r} stroke="transparent" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="transparent" />
+        <circle r={r} pointerEvents="all" stroke="none" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="none" />
         <circle className="node-ring" r={r + 4} />
         <circle className="node-dot" r={r} />
         {folder && <path className="arch-folder" d="M-8 -6H-2L0 -4H8V6H-8Z" transform={'scale(' + r / 15 + ')'} />}

@@ -254,8 +254,13 @@ async function testDesktop() {
     const pins = JSON.parse(await readFile(join(other, '.sketch/graph.json'), 'utf8')).positions
     assert.deepEqual(Object.keys(pins), ['prices.ts'])
     const at = await button('checkout.ts → index.ts · import').locator('.edge-line').evaluate(el => {
-      const p = el.getPointAtLength(el.getTotalLength() / 2).matrixTransform(el.getScreenCTM())
-      return { x: p.x, y: p.y }
+      // Click four screen pixels off the visible line, inside its 12px
+      // pointer target. A center click would also hit a broken target.
+      const half = el.getTotalLength() / 2
+      const p = el.getPointAtLength(half).matrixTransform(el.getScreenCTM())
+      const q = el.getPointAtLength(half + 1).matrixTransform(el.getScreenCTM())
+      const scale = 4 / Math.hypot(q.x - p.x, q.y - p.y)
+      return { x:p.x - (q.y - p.y) * scale, y:p.y + (q.x - p.x) * scale }
     })
     await page.mouse.click(at.x, at.y)
     await occurrences.first().waitFor()

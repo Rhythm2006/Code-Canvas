@@ -125,7 +125,7 @@ export function graphMotion(svg, camera) {
       highlighted = undefined
       if (!points.has(hovered)) hovered = null
       if (motion) animateLayout(motion.start)
-      else drawGeometry(points.values(), edges)
+      else drawGeometry(points.values(), edges, switchSpace && dense)
     }
     highlight(hovered)
     if (!camera.current) fit()
@@ -152,12 +152,18 @@ export function graphMotion(svg, camera) {
     schedule()
   }
 
-  function drawGeometry(moved, changed) {
-    for (const p of moved) p.el.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')')
+  // Returning from Focus reattaches the previous SVG page. Leave matching
+  // geometry in place, but still apply edits and any changed pin positions.
+  // During dragging and animation skip the comparison entirely.
+  function drawGeometry(moved, changed, retained = false) {
+    for (const p of moved) {
+      const transform = 'translate(' + p.x + ' ' + p.y + ')'
+      if (!retained || p.el.getAttribute('transform') !== transform) p.el.setAttribute('transform', transform)
+    }
     for (const e of changed) {
       const d = edgePath(e.a, e.b, e.offset)
-      e.hit.setAttribute('d', d)
-      e.line.setAttribute('d', d)
+      if (!retained || e.hit.getAttribute('d') !== d) e.hit.setAttribute('d', d)
+      if (!retained || e.line.getAttribute('d') !== d) e.line.setAttribute('d', d)
     }
   }
 

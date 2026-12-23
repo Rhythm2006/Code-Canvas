@@ -99,9 +99,31 @@ async function benchmark(count, rounds) {
     // Sample requestAnimationFrame gaps without forcing garbage collection.
     await page.evaluate(() => {
       window.frameGaps = []
+      // Attribute stalls to the most recent UI event, without adding a
+      // Playwright round trip to any of the measured interactions.
+      const stalls = window.graphStalls = { initial:0, search:0, select:0, focus:0, restore:0, clear:0 }
+      let phase = 'initial'
+      function mark(event) {
+        if (event.target.closest('.graph-search')) {
+          phase = event.key === 'Enter' ? 'select' : 'search'
+        } else if (event.type === 'click') {
+          const button = event.target.closest('button')
+          if (button?.title === 'Clear selection') phase = 'clear'
+          if (button?.textContent === 'Focus') phase = 'focus'
+          if (button?.textContent === 'All files') phase = 'restore'
+        }
+      }
+      const events = ['input', 'keydown', 'click']
+      for (const event of events) document.addEventListener(event, mark, true)
+      window.stopFrameProbe = () => {
+        cancelAnimationFrame(window.frameRequest)
+        for (const event of events) document.removeEventListener(event, mark, true)
+        return { gaps:window.frameGaps, stalls }
+      }
       let last = performance.now()
       function frame(now) {
         if (now > last) window.frameGaps.push(now - last)
+        if (now - last > 100) stalls[phase]++
         last = now
         window.frameRequest = requestAnimationFrame(frame)
       }
@@ -143,10 +165,8 @@ async function benchmark(count, rounds) {
       cycles.push(sample)
       if ((i+1) % 10 === 0) console.log('Graph cycle', JSON.stringify({ count, cycle:i+1, ...sample }))
     }
-    const gaps = await page.evaluate(() => {
-      cancelAnimationFrame(window.frameRequest)
-      return window.frameGaps
-    })
+    const { gaps, stalls } = await page.evaluate(() => window.stopFrameProbe())
+    assert.equal(Object.values(stalls).reduce((a,b) => a+b,0),gaps.filter(ms => ms > 100).length)
     assert.ok(gaps.length)
     const percentile = (list, p) => Math.round([...list].sort((a,b) => a-b)[Math.ceil(list.length*p)-1])
     const times = cycles.map(c => c.searchMs)
@@ -155,7 +175,7 @@ async function benchmark(count, rounds) {
       medianSearchMs:percentile(times,.5), p95SearchMs:percentile(times,.95),
       peakMiB:Math.max(...rss), finalMiB:rss.at(-1), finalHeapMiB:cycles.at(-1).heapMiB,
       fps:Math.round(1000*gaps.length/gaps.reduce((a,b) => a+b,0)), p95FrameMs:percentile(gaps,.95),
-      stallsOver100ms:gaps.filter(ms => ms > 100).length, errors }))
+      stallsOver100ms:gaps.filter(ms => ms > 100).length, stalls, errors }))
     if (count === 10001) {
       // Extend after timing, so the existing 100-cycle test stays comparable.
       for (let i=0; i<2000; i++) {
