@@ -418,3 +418,22 @@ test('scan steps stay bounded and require a valid positive integer', async t => 
   }
   assert.equal((await buildGraph(root,state,{},false,5)).expansion,null)
 })
+
+test('an invalid constructor cast does not abort the scan or prevent recovery on save', async t => {
+  const root = await project(t, {
+    'a.ts':'new <Thing>Widget()',
+    'b.ts':"import './c'",
+    'c.ts':'export const value = 1',
+  })
+  const cache = {}, state = { links:[], positions:{} }
+  const broken = await buildGraph(root,state,cache)
+  assert.equal(broken.errors,1)
+  const repeated = await buildGraph(root,state,cache)
+  assert.equal(repeated.stats.parses,0)
+  assert.equal(repeated.errors,1)
+  assert.deepEqual(broken.links.map(l => l.target),['c.ts'])
+  await writeFile(join(root,'a.ts'),"import './b'")
+  const fixed = await buildGraph(root,state,cache)
+  assert.equal(fixed.errors,0)
+  assert.deepEqual(fixed.links.map(l => l.target),['b.ts','c.ts'])
+})

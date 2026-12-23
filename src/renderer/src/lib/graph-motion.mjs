@@ -73,6 +73,7 @@ export function graphMotion(svg, camera) {
   }
 
   function update(next) {
+    if (model && model.mapPage !== next.mapPage) camera.current = null
     const first = !points.size && next.nodes.length
     // A page and a local focus have different coordinate spaces. Fit the
     // new space once instead of animating every path between unrelated layouts.

@@ -15,7 +15,7 @@ function category(id) {
 
 // Keep native SVG hit targets, titles and keyboard controls. The animation
 // controller updates the transform and path attributes on these same elements.
-function Connections({ captions, links, inspected, route, onInspect }) {
+const Connections = memo(function Connections({ captions, links, inspected, route, inspectRef }) {
   return links.map((link, i) => {
     const { source, target, kind } = link
     const label = (captions?.get(source) || source) + ' → ' + (captions?.get(target) || target) + ' · ' + (link.evidence ? link.evidence.length + ' links' : edgeLabel(link))
@@ -24,14 +24,14 @@ function Connections({ captions, links, inspected, route, onInspect }) {
       data-traced={route.get(source) === target || undefined} role="button" tabIndex={0}
       aria-label={label} aria-pressed={inspected === link} fill="none"
       onKeyDown={e => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onInspect(link) }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inspectRef.current(link) }
       }}>
       <title>{label}</title>
       <path className="edge-hit" stroke="transparent" strokeWidth="12" />
       <path className="edge-line" />
     </g>
   })
-}
+})
 
 export default function GraphMap(props) {
   const { nodes, links, selection, pins, camera, hidden } = props
@@ -49,18 +49,17 @@ export default function GraphMap(props) {
     return base
   }, [base, nodes, links, page, selection, pins, compact])
   const { index, pages, clipped } = result
-  useLayoutEffect(() => {
-    if (cursor.page !== index) camera.current = null
-    if (cursor.page !== index || cursor.selection !== selection || cursor.nodes !== nodes) {
-      setCursor({ page: index, nodes, selection })
-    }
-  }, [camera, cursor, index, selection, nodes])
+  // Resolve the cursor before committing the SVG. A layout effect here
+  // used to trigger a second complete render on every selection.
+  if (cursor.page !== index || cursor.selection !== selection || cursor.nodes !== nodes) {
+    setCursor({ page:index, nodes, selection })
+  }
   function go(page) {
     camera.current = null
     setCursor({ page, nodes, selection })
   }
   return <>
-    <MapSurface {...props} nodes={result.nodes} links={result.links} />
+    <MapSurface {...props} mapPage={index} nodes={result.nodes} links={result.links} />
     {!hidden && (pages > 1 || clipped > 0) && <div className="graph-pages" role="group" aria-label="Map pages">
       {pages > 1 && <>
         <button disabled={!index} onClick={() => go(index - 1)} aria-label="Previous map page">‹</button>
@@ -81,8 +80,10 @@ const PageMarks = memo(function PageMarks({ active, children }) {
 
 function Marks({ model: props, motion }) {
   const { nodes, selection, impact, analysis, route, options } = props
+  const inspectRef = useRef(props.onInspect)
+  useLayoutEffect(() => { inspectRef.current = props.onInspect }, [props.onInspect])
   return <>
-    <Connections captions={props.captions} links={props.links} inspected={props.inspected} route={route} onInspect={props.onInspect} />
+    <Connections captions={props.captions} links={props.links} inspected={props.inspected} route={route} inspectRef={inspectRef} />
     {nodes.map(node => {
       const { id, label, r, folder, custom, tint, caption } = node
       const state = !impact && props.fileStates?.get(id)

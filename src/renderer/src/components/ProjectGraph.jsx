@@ -22,6 +22,7 @@ import './ProjectGraph.css'
 import './Workspace.css'
 
 const empty = { nodes: [], links: [] }
+const emptyRoute = new Map()
 const basename = id => id.split('/').pop()
 function Relations({ title, links, field, onSelect, onInspect, onRemove }) {
   if (!links.length) return null
@@ -136,22 +137,22 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     }
     return counts
   }, [graph.links])
-  const incoming = graph.links.filter(l => l.target === selection)
-  const outgoing = graph.links.filter(l => l.source === selection)
+  const incoming = useMemo(() => selection ? graph.links.filter(l => l.target === selection) : [], [graph.links, selection])
+  const outgoing = useMemo(() => selection ? graph.links.filter(l => l.source === selection) : [], [graph.links, selection])
   const targets = useMemo(() => {
     if (!selection) return []
-    const existing = new Set(graph.links.filter(l => l.source === selection && l.kind === 'manual').map(l => l.target))
+    const existing = new Set(outgoing.filter(l => l.kind === 'manual').map(l => l.target))
     const term = targetFilter.trim().toLowerCase()
     const matches = graph.nodes.filter(n => n.id !== selection && !existing.has(n.id) && n.id.toLowerCase().includes(term))
     const exact = matches.findIndex(n => n.id.toLowerCase() === term)
     if (exact > 0) matches.unshift(...matches.splice(exact, 1))
     return matches
-  }, [selection, graph.links, graph.nodes, targetFilter])
+  }, [selection, outgoing, graph.nodes, targetFilter])
   const impactFor = useMemo(() => indexImpact(graph.links), [graph.links])
   const analysis = useMemo(() => selection && impactFor(selection), [selection, impactFor])
   const showingImpact = impact && !!selection
   const path = showingImpact && trace && analysis.distance.get(trace) <= depth ? analysis.pathToStart(trace) : []
-  const route = new Map(path.map((id, i) => [id, path[i + 1]]))
+  const route = path.length ? new Map(path.map((id, i) => [id, path[i + 1]])) : emptyRoute
   const focused = !!selection && local
   const pins = useMemo(() => new Set(graph.pins), [graph.pins])
   const focusId = focused || showingImpact || !isolated ? selection : null

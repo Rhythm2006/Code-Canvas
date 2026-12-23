@@ -22,23 +22,35 @@ const extraScriptBytes = 128 * 1024 * 1024
 
 // Keep a fixed number of native requests in flight. A slow stat no longer
 // stalls an entire batch. Do not depend on lossy filesystem notifications.
-function statFiles(root, paths) {
+function statFiles(root, paths, snapshot) {
   return new Promise(resolve => {
-    const stats = new Map()
-    let cursor = 0
+    const stats = new Array(paths.length)
+    let cursor = 0, remaining = paths.length
     function next() {
       if (cursor >= paths.length) return
-      const id = paths[cursor++]
-      lstat(join(root, id), { bigint: true }, (error, info) => {
-        stats.set(id, error ? { error } : {
-          file: info.isFile(), size: Number(info.size), modified: Number(info.mtimeMs),
-          stamp: info.ino + ':' + info.size + ':' + info.mtimeNs + ':' + info.ctimeNs,
-        })
-        if (stats.size === paths.length) resolve(stats)
+      const index = cursor++
+      const id = paths[index]
+      const old = snapshot?.paths[index] === id ? snapshot.stats[index] : null
+      const filePath = old?.filePath ?? join(root, id)
+      lstat(filePath, { bigint: true }, (error, info) => {
+        if (error) stats[index] = { error }
+        else if (old?.file && info.isFile() && old.ino === info.ino &&
+            old.mtime === info.mtimeNs && old.ctime === info.ctimeNs && old.size === Number(info.size)) {
+          // Preserve nanosecond precision without allocating a new timestamp
+          // string, normalized path and metadata record for unchanged files.
+          stats[index] = old
+        } else {
+          stats[index] = {
+            filePath, file:info.isFile(), size:Number(info.size), modified:Number(info.mtimeMs),
+            ino:info.ino, mtime:info.mtimeNs, ctime:info.ctimeNs,
+            stamp:info.ino + ':' + info.size + ':' + info.mtimeNs + ':' + info.ctimeNs,
+          }
+        }
+        if (--remaining === 0) resolve(stats)
         else next()
       })
     }
-    if (!paths.length) resolve(stats)
+    if (!remaining) resolve(stats)
     for (let i = 0; i < Math.min(64, paths.length); i++) next()
   })
 }
@@ -55,18 +67,19 @@ async function refreshBodies(root, cache, paths, stats, stateKey) {
   for (let i = 0; i < paths.length; i++) {
     const id = paths[i]
     if (snapshot.paths[i] !== id) return
-    const stat = stats.get(id)
-    const old = snapshot.stats.get(id)
+    const stat = stats[i]
+    const old = snapshot.stats[i]
     if (!stat.file || !old.file) return
-    if (stat.stamp === old.stamp) continue
+    if (stat === old) continue
     const entry = cache.files.get(id)
     if (!entry?.analysis || stat.size > 512 * 1024 || changed.length >= 32) return
     bytes += stat.size - old.size
-    changed.push(id)
+    changed.push(i)
   }
   if (bytes > detailBytes) return
   const updates = new Map()
-  for (const id of changed) {
+  for (const index of changed) {
+    const id = paths[index]
     const previous = cache.files.get(id).analysis
     let analysis
     try {
@@ -77,14 +90,15 @@ async function refreshBodies(root, cache, paths, stats, stateKey) {
     if (analysis.invalid || analysis.computed !== previous.computed ||
         JSON.stringify(analysis.refs) !== JSON.stringify(previous.refs)) return
     symbolCount += analysis.symbols.length - previous.symbols.length
-    updates.set(id, analysis)
+    updates.set(index, analysis)
   }
   if (symbolCount > 24000) return
   const old = snapshot.graph
   const graph = { ...old, modified:{...old.modified}, revisions:{...old.revisions}, symbols:{...old.symbols},
     stats:{ reads:changed.length, parses:changed.length, cacheHits:cache.files.size - changed.length, layoutReused:true } }
-  for (const [id,analysis] of updates) {
-    const stat = stats.get(id)
+  for (const [index,analysis] of updates) {
+    const id = paths[index]
+    const stat = stats[index]
     cache.files.set(id, { stamp:stat.stamp + ':false', analysis })
     graph.modified[id] = stat.modified
     graph.revisions[id] = analysis.revision
@@ -190,7 +204,7 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false, 
   const expansion = result.limited && step < maxSteps
     ? { step:step + 1, fileLimit:filesPerStep * (step + 1) } : null
   const { paths } = result
-  const fileStats = await statFiles(root, paths)
+  const fileStats = await statFiles(root, paths, previous && cache.snapshot)
   const eligible = paths.length > pageSize && !withFeatures && !result.limited && !result.skipped
   const stateKey = eligible ? JSON.stringify([state.positions, state.links]) : null
   if (eligible && previous && cache.snapshot) {
@@ -232,11 +246,13 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false, 
   let resolver
   // Read configuration first. Recreate resolution from cached facts on every
   // scan so edits to paths or manifests never require reparsing importers.
-  const ordered = [...paths.filter(isMetadata), ...paths.filter(id => !isMetadata(id))]
-  for (const source of ordered) {
+  const configs = [], sources = []
+  paths.forEach((id,i) => (isMetadata(id) ? configs : sources).push(i))
+  for (const index of configs.concat(sources)) {
+    const source = paths[index]
     const config = isMetadata(source)
     try {
-      const info = fileStats.get(source)
+      const info = fileStats[index]
       if (info.error) throw info.error
       modified[source] = info.modified
       if (!config && !isScript(source) && !/\.(py|md|mdx|markdown|c|cc|cpp|cxx|h|hpp|s?css)$/i.test(source)) continue
@@ -263,11 +279,17 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false, 
       const trace = wantsFeatures && !linksOnly && featureBudget > 0
       if (wantsFeatures && !trace) features.limited = true
       let entry = previous?.get(source)
+      if (entry?.stamp === stamp && entry.syntaxError) {
+        files.set(source, entry)
+        stats.cacheHits++
+        errors++
+        continue
+      }
       if (entry?.stamp === stamp && !(trace && !entry.analysis?.features)) {
         stats.cacheHits++
       } else {
         stats.reads++
-        const text = await readFile(join(root, source), 'utf8')
+        const text = await readFile(info.filePath, 'utf8')
         if (text.includes('\0')) { result.skipped++; continue }
         if (config) {
           try {
@@ -280,7 +302,16 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false, 
           }
         } else if (isScript(source)) {
           stats.parses++
-          entry = { stamp, analysis: analyzeScript(source, text, trace ? featureBudget : undefined, linksOnly) }
+          try {
+            entry = { stamp, analysis: analyzeScript(source, text, trace ? featureBudget : undefined, linksOnly) }
+          } catch (error) {
+            if (!(error instanceof SyntaxError)) throw error
+            // Avoid retrying thousands of intentionally malformed fixtures
+            // on every expansion. A file edit invalidates this marker.
+            files.set(source, { stamp, syntaxError:true })
+            errors++
+            continue
+          }
         } else {
           entry = { stamp, text, revision: revisionOf(text) }
         }
