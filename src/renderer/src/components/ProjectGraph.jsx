@@ -9,6 +9,7 @@ import ChangePlanner from './ChangePlanner'
 import ContextPanel from './ContextPanel'
 import { allowedPath, maxFiles } from '../../../shared/context.mjs'
 import GraphMap from './GraphMap'
+import { pageSize } from '../../../shared/graph-page.mjs'
 import FileSearch from './FileSearch'
 import { nodeRadius } from '../lib/graph-geometry.mjs'
 import GraphImpact from './GraphImpact'
@@ -82,9 +83,14 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [workspaceError, setWorkspaceError] = useState('')
   const workspace = book?.data || { groups: [], boards: [], layouts: [] }
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  // Disable actions in the same render that changes the scan parameters.
+  // A completed request can never make the next request look ready.
+  const request = useMemo(() => ({ root, version, withFeatures, scanStep }), [root, version, withFeatures, scanStep])
+  const [scan, setScan] = useState({ revision:0 })
+  const loading = scan.request !== request
   const search = useRef(null)
   const [selection, setSelection] = useState(saved.selection ?? null)
+  const [recent, setRecent] = useState([])
   const [local, setLocal] = useState(saved.local ?? false)
   const [isolated, setIsolated] = useState(saved.isolated ?? true)
   const [target, setTarget] = useState('')
@@ -97,7 +103,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
 
   useEffect(() => {
     let current = true
-    setLoading(true)
+    const { root, withFeatures, scanStep } = request
     setError('')
     Promise.all([
       window.api.scanGraph(root, withFeatures, scanStep),
@@ -117,11 +123,16 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       }
       setInspection(key => key && data.links.some(l => edgeId(l) === key) ? key : null)
       setTarget('')
-      setSelection(id => data.nodes.some(n => n.id === id) ? id : null)
-    }).catch(err => current && setError(err.message))
-      .finally(() => current && setLoading(false))
+      setSelection(id => available.has(id) ? id : null)
+      setRecent(ids => ids.filter(id => available.has(id)))
+      setScan(prev => ({ request, revision:prev.revision + 1 }))
+    }).catch(err => {
+      if (!current) return
+      setError(err.message)
+      setScan(prev => ({ request, revision:prev.revision, failed:true }))
+    })
     return () => { current = false }
-  }, [root, version, withFeatures, scanStep])
+  }, [request])
 
   // Pick up files exported from another tool while Code Canvas was in the background.
   useEffect(() => {
@@ -194,6 +205,9 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     setImpact(false)
     setTrace(null)
     setInspection(null)
+    if (selection && selection !== id && graph.nodes.length > pageSize) {
+      setRecent(prev => [selection, ...prev.filter(file => file !== selection)].slice(0, 6))
+    }
     setSelection(id)
     setTargetFilter('')
     search.current?.clear()
@@ -306,7 +320,8 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       if (overview && e.key === 'Escape') { search.current?.clear(); return }
       if (e.key === 'Escape') showSymbols ? symbol ? setSymbol(null) : setExpanded(false) : search.current?.query ? search.current?.clear() : select(null)
     }}>
-      <div className="graph-heading">
+      <div className="graph-heading" aria-busy={loading} data-scan={scan.revision}
+        data-scan-failed={!loading && scan.failed || undefined}>
         <div className="graph-switch" role="group" aria-label="Graph view">
           <button aria-pressed={!overview} onClick={() => setOverview(false)}>Files</button>
           <button aria-pressed={overview === true} onClick={() => setOverview(true)}>Architecture</button>
@@ -363,7 +378,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
       : overview ? <Architecture onOpen={onOpen} workspace={workspace} persist={persist} openBoard={() => openBoard()} graph={graph} loading={loading} state={architecture} setState={setArchitecture}
         inspect={link => { setLocal(!!architecture.system); inspect(link); camera.current = null }}
         selectFile={id => { select(id, true); setLocal(!!architecture.system); setExpanded(!!graph.symbols?.[id]?.length) }} /> : <>
-      <div className="graph-body">
+      <div className="graph-body file-view">
         <div className="graph-stage">
           <GraphMap allNodes={allNodes} fileStates={plan.fileStates} nodes={nodes} links={links} camera={camera} frames={graph.frames} pins={pins}
             filtered={nodes.length !== graph.nodes.length} hidden={showSymbols} loading={loading}
@@ -377,6 +392,16 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           {showSymbols && <GraphSymbols workspace={workspace} openBoard={openBoard} key={selection} file={selection} graph={graph}
             active={symbol} onActive={setSymbol} onOpen={onOpen} onNote={onNote} onJump={onJump} onClose={() => setExpanded(false)} />}
         </div>
+        {!selection && graph.nodes.length > pageSize && recent.length > 0 &&
+          <aside className="graph-inspector graph-recent" aria-label="Recently viewed files">
+            <div className="graph-inspector-title">
+              <strong>Recently viewed</strong>
+              <button onClick={() => setRecent([])} title="Close recent files" aria-label="Close recent files">×</button>
+            </div>
+            {recent.map(id => <div className="graph-relation" key={id}>
+              <button onClick={() => select(id, true)}>{id}</button>
+            </div>)}
+          </aside>}
         {selection && <aside ref={inspector} className="graph-inspector">
           <div className="graph-inspector-title">
             <strong>{basename(selection)}</strong>

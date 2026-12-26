@@ -33,8 +33,14 @@ async function session() {
     page.setDefaultTimeout(180000)
     const button = name => page.getByRole('button',{name,exact:true})
     const header = page.locator('.graph-heading > span').first()
-    const ready = async () => {
-      await page.locator('.graph-heading button[title="Scan saved files again"]:enabled').waitFor()
+    const heading = page.locator('.graph-heading')
+    const ready = async (previous = '0') => {
+      // The previous graph remains visible during scans. Refresh may
+      // legitimately return identical file and link counts.
+      await page.locator('.graph-heading[aria-busy="false"]:is(:not([data-scan="' + previous + '"]),[data-scan-failed])').waitFor()
+      if (await heading.getAttribute('data-scan-failed')) {
+        throw new Error('Scan failed: ' + await page.locator('.graph-notice').innerText())
+      }
       const counts = (await header.innerText()).match(/(\d+) files · (\d+) links/)
       assert.ok(counts && Number(counts[1]) > 0)
       return [Number(counts[1]),Number(counts[2])]
@@ -63,8 +69,9 @@ async function session() {
         for (let step=2; step<=5 && await page.locator('.graph-expansion button').count(); step++) {
           const expand = page.locator('.graph-expansion button')
           const previousLimit = await expand.innerText()
+          const revision = await heading.getAttribute('data-scan')
           await expand.click()
-          counts = await ready()
+          counts = await ready(revision)
           if (await expand.count()) assert.notEqual(await expand.innerText(),previousLimit,'Scan did not advance')
           await sample({round,project,step,counts})
         }
@@ -81,8 +88,9 @@ async function session() {
         await panel.locator('.context-text').first().waitFor()
         const previewMs = Math.round(performance.now()-previewStart)
         await panel.getByRole('button',{name:'Close',exact:true}).first().click()
+        const revision = await heading.getAttribute('data-scan')
         await page.getByTitle('Scan saved files again',{exact:true}).click()
-        assert.deepEqual(await ready(),counts)
+        assert.deepEqual(await ready(revision),counts)
         assert.equal(await button('AI context · 12').count(),1)
         await sample({round,project,refresh:true,counts,previewMs})
         assert.deepEqual(errors,[])

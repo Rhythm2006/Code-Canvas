@@ -176,6 +176,29 @@ async function benchmark(count, rounds) {
       peakMiB:Math.max(...rss), finalMiB:rss.at(-1), finalHeapMiB:cycles.at(-1).heapMiB,
       fps:Math.round(1000*gaps.length/gaps.reduce((a,b) => a+b,0)), p95FrameMs:percentile(gaps,.95),
       stallsOver100ms:gaps.filter(ms => ms > 100).length, stalls, errors }))
+    // Outside the timing window, verify selection and clearing keep the
+    // canvas steady. A narrow pane must still reclaim the inspector width.
+    const recent = page.locator('.graph-recent')
+    const body = page.locator('.file-view')
+    const width = () => page.locator('.graph-stage').evaluate(el => el.clientWidth)
+    const lastFile = 'item' + (count - 200 + rounds - 1) + '.ts'
+    assert.equal(await recent.locator('.graph-relation').count(),6)
+    assert.equal(await recent.locator('.graph-relation button').first().innerText(),lastFile)
+    await body.evaluate(el => { el.style.width = '820px' })
+    assert.ok(await recent.isHidden())
+    assert.equal(await width(),820)
+    await body.evaluate(el => { el.style.width = '940px' })
+    assert.ok(await recent.isVisible())
+    const dockedWidth = await width()
+    await recent.getByText(lastFile,{exact:true}).click()
+    await page.locator('.graph-inspector-title').getByText(lastFile,{exact:true}).waitFor()
+    assert.equal(await width(),dockedWidth)
+    await page.getByTitle('Clear selection',{exact:true}).click()
+    assert.equal(await width(),dockedWidth)
+    await page.getByTitle('Close recent files',{exact:true}).click()
+    assert.equal(await width(),940)
+    await body.evaluate(el => el.style.removeProperty('width'))
+    console.log('Verified recent files, stable map width and narrow layouts')
     if (count === 10001) {
       // Extend after timing, so the existing 100-cycle test stays comparable.
       for (let i=0; i<2000; i++) {
