@@ -45,7 +45,7 @@ The editor includes multi-file projects with a file tree, a genuine shell in the
 - **Per-file drawings** are saved with the project, so your annotations travel with the code.
 - **Export** the combined *code + sketch* as a PNG snapshot, or the drawing alone as PNG or SVG.
 - **Remembers your session** — last project, open tabs, mode, terminal height, and window size are restored on launch.
-- **Native window controls** on Windows, plus a **native macOS feel** — hidden-inset title bar, native vibrancy behind the chrome, and a dark palette shared by the editor, terminal, and canvas.
+- **Native window controls** on Windows, plus a **native macOS feel** — hidden-inset title bar, native vibrancy outside large graph views, and a dark palette shared by the editor, terminal, and canvas.
 
 ---
 
@@ -174,6 +174,7 @@ Open a folder and select **Graph** (`Ctrl+Shift+G` on Windows or `⌘⇧G` on Ma
 - **Return to a file.** On maps with more than 160 files, clearing a selection leaves up to six recently viewed paths in the side panel when the workspace is wide enough. Select a path to return to it. Close the panel to clear the list and use the full map width. The list stays local to the open graph.
 - **Add a link.** Select a node, choose a destination under **Add connection**, and click **Link**. A dashed line marks the new relationship. Use **×** beside a manual link to remove it. Automatic links follow the source code.
 - **Explore large maps.** Use the arrows at the bottom to browse pages of 160 nodes. The selected node can stay visible as an extra node on another page. Lines connect visible nodes only. A notice appears if more than 720 lines would be drawn. Search jumps to a file’s page. Choose **Focus** to bring in direct neighbors from other pages, or use **Outgoing** and **Backlinks** to follow individual connections. The inspector and impact analysis use the complete scan.
+- **Inspect a dense map.** Ordinary lines share a drawing pass, but each keeps its own pointer and keyboard target. Manual and type-only links keep their distinct styles. To see a direction on every connection, enable **Always show arrows** in Graph settings. On Mac, opening a graph with more than 160 files temporarily switches the sidebar and toolbar to a solid dark background. The translucent background returns when you leave Graph.
 - **Organize the view.** Drag a node to pin its position, drag the background to pan, and scroll to zoom. **Fit** centers the current view. The sliders button opens **Graph settings**. Turn on permanent arrows or file-type colors there. **Auto layout** clears all pins. Hide **Isolated files** to reduce clutter. Use the search box to locate any indexed path, including hidden nodes.
 - **Share your map.** **Export graph PNG** captures the current workspace. Manual links and positions live in `.sketch/graph.json` as project-relative paths. They travel with the folder between operating systems. Renames and deletions in the Explorer update those paths. Renaming a file does not rewrite source imports.
 
