@@ -1,6 +1,52 @@
 # Code Canvas release checklist
 
-The current review branch is [feature/phase-9-2-accuracy](https://github.com/Rhythm2006/Code-Canvas/tree/feature/phase-9-2-accuracy). Keep the beta private until review and approval. The target date for a public beta is 29 December 2026. The stable download remains on 1.0.0.
+The current review branch is [feature/phase-9-3-stability](https://github.com/Rhythm2006/Code-Canvas/tree/feature/phase-9-3-stability). The branch and Actions run are public. Keep the release in draft until review and approval. The target date for a public beta is 29 December 2026. The stable download remains on 1.0.0.
+
+## Phase 9.3 · Stability and usability
+
+[Review build 2e0f387](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51972776800) · [Changes from Phase 9.2](https://github.com/Rhythm2006/Code-Canvas/compare/42b1966...2e0f387)
+
+[Mac Apple silicon](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51972776800/artifacts/17920729286) · [Windows x64](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51972776800/artifacts/17920779163)
+
+Both hosted platforms passed 102 unit tests, installed the packaged app and passed the desktop and recovery suites. The review archives include checksums and may require GitHub sign-in. The Windows publisher and macOS notarization warnings remain open.
+
+### Save and recovery checks
+
+| Situation | Observed result |
+| --- | --- |
+| First launch | The folder chooser could be cancelled and reopened. The project introduction opened the system map. The desktop suite also exercised feature search and change planning. |
+| Disk failure | A simulated out-of-space error at the final rename left the previous file intact. Retrying succeeded. The desktop suite blocked a project switch when a file became a folder, then saved the retained edits after repair. |
+| External changes | A conflicting source edit stopped the save. For drawings, the external version stayed in place and the new scene went to a separate conflict file. |
+| Forced termination | The test stopped the Electron process after flushing a file and before renaming it. Restart restored both tabs, the last saved source, an existing drawing, a graph pin and a workspace group. Explorer opened the interrupted edit separately. Saving again worked. |
+| Immediate quit and damaged profile | A tab switch followed by immediate quit restored the selected tab. After the test truncated the settings file, the previous valid session restored both tabs. |
+
+The first Windows run stalled during the desktop checks and logged a locked temporary project folder. Playwright wraps the executable in a command shell on Windows. The original harness targeted the launcher, which could leave Electron running. The [superseded run](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51971903749) was cancelled. The revised test retrieves the Electron process ID from the isolated instance and waits for exit before restarting. This was a test-only change.
+
+A separate Linux desktop check forced the settings replacement to fail, observed the Retry control, repaired the directory and confirmed the settings were written without a leftover temporary file.
+
+The drawing test caught a conflict before the user made a stroke. Tool and focus changes could schedule a redundant save. The canvas now checks the element version. The repeat test verified both the old and new drawing in the conflict copy, and compared the external file byte for byte.
+
+**Recovery limits.** A file interrupted before the temporary write finishes may be incomplete. Keystrokes that never reached a save are outside this test. Keep a backup. Atomic replacement needs a writable containing directory. Symbolic links and multiply linked files are refused to avoid silently breaking links. The first drawing save uses a filesystem hard link. Power loss, remote filesystem semantics, file ownership, extended attributes and custom ACL preservation were outside this test. See [recovery instructions](README.md#recovering-a-save).
+
+### Upgrade and first use
+
+On headless Linux, the test built [v1.0.0](https://github.com/Rhythm2006/Code-Canvas/tree/v1.0.0) against the available development dependencies, opened a disposable project, opened two tabs and drew a rectangle. It backed up the entry file, drawing file and settings before starting the beta on the same profile. Both tabs and the active file returned. The saved source and drawings were byte-identical before the beta made any edits. After the recovery checks the test restored the backed-up files. A clean-machine installer upgrade remains in Phase 9.4.
+
+For a separate scripted first-use check, a fresh profile opened [Preact](https://github.com/preactjs/preact/tree/de320a8d1ddda6a1b67713479366f9d66c236ff9). **Where should I start?** showed `src/index.js`. **How does a feature work?** located `createElement` and traced it to `createVNode`. AI context cited [line 32](https://github.com/preactjs/preact/blob/de320a8d1ddda6a1b67713479366f9d66c236ff9/src/create-element.js#L32), and Impact listed `src/index.js` as a consumer. The [five-minute human study](docs/phase-9-readiness.md#4-first-use) is still open. Automation verifies navigation and source evidence only.
+
+### Extended session
+
+A headless Linux run alternated between Vitest (3,208 files and 2,975 links) and Vite (2,711 files and 2,448 links) for 60 rounds over 795 seconds. All 119 switches and 120 refreshes passed. Each visit opened a 12-file AI context preview locally. File and link counts matched across all 240 samples. Selection survived refresh and cleared on project change. No prompts were sent.
+
+The summed Electron working set peaked at 863 MiB and ended at 721 MiB. The benchmark reported medians of 733 MiB for the middle 20 Vite checkpoints and 731 MiB for the last 20. Shared memory can be counted more than once. A 13-minute check cannot rule out longer-term growth.
+
+This run used a separate copy of the early 9.3 build so recompiling would leave its worker intact. It predates recovery labels and drawing event filtering. The review application passed three additional rounds on the same pair. The 60-round result is specific to Linux. The native review jobs ran installation and recovery checks without repeating the Phase 9.1 memory benchmark.
+
+### Repeat the checks
+
+1. Run `npm test`, `npm run build` and `npm run test:desktop`. The latter launches disposable instances and forcibly terminates one during a save. Never substitute a live user profile.
+2. For the upgrade test, prepare a separate built tree of tag `v1.0.0`. From the beta tree run `node scripts/desktop-recovery.cjs --stable /path/to/built-v1-tree`. The harness checks the running version before using it.
+3. For the session check run `npm run benchmark:session -- /path/to/vitest /path/to/vite 60 3000`. Keep the compiled output unchanged during the run. The [desktop workflow](.github/workflows/desktop.yml) lists the pinned fixture revisions.
 
 ## Phase 9.2 · Architecture and answer accuracy
 
@@ -222,7 +268,7 @@ The installed-app smoke test and the stress run are separate. The stress run use
 ## Review sequence
 
 - [x] **9.2 · Accuracy.** Reviewed the five Vite and Vitest differences, corrected Kit and Lit suggestions, separated package folders and verified ambiguous questions on unfamiliar code. See the limits above.
-- [ ] **9.3 · Stability and usability.** Test first-time navigation, recovery after forced termination, failed saves, long sessions and stable-to-beta upgrades using backed-up data.
+- [x] **9.3 · Stability and usability.** Automated first-use, recovery, failed-save, extended-session and backed-up profile upgrade checks passed. See the platform limits above. Human observation and clean-machine installer checks remain open.
 - [ ] **9.4 · Final QA.** Expand the independent sample to 50 projects. Count repeat scans once. Check installer identity, clean browser downloads on both platforms, checksums, upgrades and regression results on the chosen candidate.
 - [ ] **10 · Launch materials.** Document each feature with a reproducible use case, include a student walkthrough and record the demo after validating the workflows.
 - [ ] **11 · Public beta.** Review the exact installers, the Windows publisher warning and the macOS notarization warning. Obtain approval before distributing downloads or changing the public site.
