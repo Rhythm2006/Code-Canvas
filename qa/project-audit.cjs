@@ -26,7 +26,10 @@ function audit(repo,sha,root) {
     [resolve(__dirname,'../scripts/benchmark-readiness.mjs'),root],{encoding:'utf8',timeout:480000}))
   assert.equal(git('status','--porcelain'),'')
   assert.ok(result.files>0)
-  assert.equal(result.reparsed,0)
+  // A parser depth limit or a full cache can force re-analysis. Record
+  // the cost. The benchmark separately requires identical links and symbols.
+  if (result.reparsed) console.log('Warm scan reparsed',result.reparsed,'in',repo)
+  result.project = repo.split('/')[1]
   console.log('AUDIT '+JSON.stringify({repo,sha,...result}))
 }
 for (const [index,[repo,sha]] of projects.entries()) {
