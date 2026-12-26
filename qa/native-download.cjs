@@ -9,17 +9,17 @@ const { join,resolve } = require('node:path')
 const assert = require('node:assert/strict')
 
 const release = 'https://github.com/Rhythm2006/Code-Canvas/releases/download/v1.0.0/'
-const version = '1.1.0-beta.1'
+const version = '1.1.0-beta.2'
 const win = 'Code-Canvas-' + version + '-x64-Setup.exe'
 const candidates = {
-  win32: [17920779163,'2a40ade15e0a1a200e3313093e311363695849a0e95df360b438d856e419e957',
-    win,'6c99b29c7157a54f97eb27a80178bff8a98605cb4cbb1491e23e1e22ca5a6377'],
-  darwin: [17920729286,'a261ee9cd0bf5d2332f74fe96a51ff30351ffdc9156551e625d21083548ae6a4',
-    'Code-Canvas-'+version+'-arm64.dmg','d446985c0aa9b9fd29034e0344489324f0201e483e2fdf0b4d9f7a8b702f971d'],
+  win32: [17935748196,'18c80c628aacb18b64fe5e93b27bd2b4cefc136adb7dd3fc28c8545c76c9e1d2',
+    win,'775a7937c2b90570424227b9bf03a1f7e8263e6f51e389319e37b52194e141bd'],
+  darwin: [17934794969,'f347b7d953cfac1ef1453580df559f18d7791b7882d25970e1c0eab435cd7212',
+    'Code-Canvas-'+version+'-arm64.dmg','9508951bb677bda21cebd0b0582e1cc64b8680de4ef3f66b7fb2f2ea1795af48'],
 }
 const prior = {
-  win32: [17917413813,'0a0f98c6348cd4c7187f0f25067c38cd8b3c2252bc29a266c575f7894f1eb7c0',
-    win,'9963b071dde9530e1accafdd8c706232b19a47fe58511439686a0d00c0ecb61f'],
+  win32: [17920779163,'2a40ade15e0a1a200e3313093e311363695849a0e95df360b438d856e419e957',
+    'Code-Canvas-1.1.0-beta.1-x64-Setup.exe','6c99b29c7157a54f97eb27a80178bff8a98605cb4cbb1491e23e1e22ca5a6377'],
   darwin: [null,null,'Code-Canvas-1.0.0-arm64.dmg','b0606dbe35a1abe2cb575b8837924d9a089c1d7b9eeb5a290443b08869d4e688'],
 }
 async function digest(file) {

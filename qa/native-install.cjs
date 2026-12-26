@@ -69,7 +69,7 @@ async function check(executable,profile,root,previous,upgrade) {
       name:app.getName(), version:app.getVersion(), arch:process.arch, packaged:app.isPackaged,
     }))
     console.log('Installed identity',id)
-    assert.deepEqual(id,{name:'Code Canvas',version:previous && mac ? '1.0.0' : version,
+    assert.deepEqual(id,{name:'Code Canvas',version:previous ? (mac ? '1.0.0' : '1.1.0-beta.1') : version,
       arch:mac ? 'arm64' : 'x64',packaged:true})
     if (previous || !upgrade) {
       await page.locator('.welcome-open').waitFor()
