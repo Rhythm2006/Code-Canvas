@@ -4,6 +4,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { resolve, relative, sep, basename } from 'node:path'
 import ts from 'typescript'
 import { buildGraph } from '../src/main/graph.mjs'
+import { fileRole } from '../src/shared/file-role.mjs'
 import { isScript } from '../src/main/script-analysis.mjs'
 import { summarize } from '../src/renderer/src/lib/summary.mjs'
 import { systemMap } from '../src/renderer/src/lib/system-map.mjs'
@@ -26,8 +27,11 @@ function compare(root, graph) {
   }
   let declarations=0, expected=0, matched=0, wrong=0, explicitJs=0, unresolved=0
   const examples = []
+  let testRefs = 0, testMisses = 0
+  // TypeScript also recognizes generated declarations like options.d.json.ts.
   for (const file of paths) {
-    if (!isScript(file) || /\.d\.[cm]?ts$/i.test(file)) continue
+    if (!isScript(file) || ts.isDeclarationFileName(file)) continue
+    const test = fileRole(file) === 'Tests'
     const path = resolve(root,file)
     const text = host.readFile(path)
     if (!text) continue
@@ -42,14 +46,16 @@ function compare(root, graph) {
         if (!target) unresolved++
         // TypeScript can resolve to a type stub while the app follows JS.
         // Report those separately, without scoring either as implementation.
-        else if (/\.d\.[cm]?ts$/i.test(target)) declarations++
+        else if (ts.isDeclarationFileName(target)) declarations++
         else if (target!==file && isScript(target) && paths.has(target)) {
           const loc = ast.getLineAndCharacterOfPosition(node.getStart(ast))
           const key = [file,loc.line+1,loc.character+1].join(':')
           const {found,sibling} = actual.get(key) || {}
           expected++
+          if (test) testRefs++
           if (found===target) matched++
           else {
+            if (test) testMisses++
             if (found) wrong++
             if (found && sibling === target) explicitJs++
             if (examples.length<4) examples.push({key,target,found})
@@ -60,7 +66,7 @@ function compare(root, graph) {
     }
     visit(ast)
   }
-  return { declarations,expected,matched,wrong,explicitJs,unresolved,examples }
+  return { declarations,expected,matched,wrong,explicitJs,unresolved,testRefs,testMisses,examples }
 }
 
 if (!process.argv[2]) throw new Error('Pass one or more local project directories')

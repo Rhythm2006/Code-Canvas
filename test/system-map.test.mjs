@@ -163,3 +163,37 @@ test('a shared prefix never merges unrelated packages or hides a small entry pac
   assert.equal(view.dependencies,0)
   assert.equal(view.owner.size,paths.length)
 })
+
+test('root entry modules with real re-exports outrank stub packages', () => {
+  const entry = 'src/node-entry.ts', helper = 'src/run.ts', stub = 'stubs/tool/index.js'
+  const data = { 'package.json': { main:'dist/app.js' }, 'stubs/tool/package.json': { main:'index.js' } }
+  const paths = [...Object.keys(data), entry, helper, stub, 'src/browser-entry.ts']
+  const g = project(paths, [[entry, helper, 're-export'], ['src/browser-entry.ts', helper, 're-export', true]], data)
+  assert.equal(summarize(g).entries[0], entry)
+})
+
+test('a dotted package name and a compiled index identify a likely lib source', () => {
+  const entry = 'packages/mail.io/lib/index.ts', adapter = 'packages/adapter/index.js'
+  const data = { 'package.json': {name:'mail.io'},
+    'packages/mail.io/package.json': {name:'mail.io', main:'./dist/index.js'},
+    'packages/adapter/package.json': {name:'mail-helper', main:'index.js'} }
+  const paths = [...Object.keys(data), entry, adapter, 'packages/mail.io/lib/server.ts']
+  const g = project(paths, [[entry,paths.at(-1)]], data)
+  const [first] = summarize(g).profile.starts
+  assert.equal(first.id, entry)
+  assert.equal(first.declared, false)
+  assert.match(first.reason, /Likely/)
+})
+
+test('package consumers break index ties without exposing dependency names or counting tools', () => {
+  const entry = 'packages/shared/src/index.ts', adapter = 'packages/adapter/src/index.ts'
+  const data = { 'package.json': {name:'root', devDependencies:{addon:'1'}},
+    'packages/shared/package.json': {name:'private-name'},
+    'packages/adapter/package.json': {name:'addon', dependencies:{'private-name':'*'}, peerDependencies:{'private-name':'*'}},
+    'examples/package.json': {dependencies:{addon:'1'}} }
+  const paths = [...Object.keys(data), entry, adapter, 'packages/shared/src/run.ts', 'packages/adapter/src/run.ts']
+  const g = project(paths, [[entry,paths.at(-2)],[adapter,paths.at(-1)]], data)
+  assert.deepEqual(g.packages.map(p => p.usedBy), [undefined,1,undefined,undefined])
+  assert.doesNotMatch(JSON.stringify(g.packages), /private-name|addon/)
+  assert.equal(summarize(g).entries[0], entry)
+})

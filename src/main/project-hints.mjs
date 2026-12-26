@@ -1,4 +1,5 @@
 import { posix } from 'node:path'
+import { fileRole } from '../shared/file-role.mjs'
 
 const known = {
   react: 'React', vue: 'Vue', next: 'Next.js', nuxt: 'Nuxt', svelte: 'Svelte',
@@ -15,6 +16,20 @@ export function projectHints(metadata, find) {
   const root = metadata.get('package.json')?.name
   const tokens = typeof root === 'string' ? root.toLowerCase().split(/[^a-z0-9]+/)
     .filter(s => s.length > 2 && !['root','monorepo','workspace','packages'].includes(s)) : []
+  // Count once per consuming manifest. Ignore dev dependencies and examples
+  // so a test harness cannot promote its tools over the library itself.
+  const consumers = new Map()
+  for (const [manifest, data] of metadata) {
+    if (posix.basename(manifest) !== 'package.json' || fileRole(manifest) !== 'Configuration & data') continue
+    const seen = new Set()
+    for (const deps of [data.dependencies, data.peerDependencies]) {
+      if (!deps || typeof deps !== 'object' || Array.isArray(deps)) continue
+      for (const [name, spec] of Object.entries(deps)) {
+        if (name !== data.name && typeof spec === 'string') seen.add(name)
+      }
+    }
+    for (const name of seen) consumers.set(name, (consumers.get(name) || 0) + 1)
+  }
   for (const [manifest, data] of metadata) {
     if (posix.basename(manifest) !== 'package.json') continue
     const dir = posix.dirname(manifest)
@@ -25,7 +40,7 @@ export function projectHints(metadata, find) {
       const path = posix.join(dir, spec.replaceAll('\\', '/'))
       if (path.startsWith('../') || (dir !== '.' && !path.startsWith(dir + '/'))) return
       const id = find(path)
-      if (!id && field !== 'bin' && /^(?:\.\/)?index\.[cm]?js$/.test(spec)) indexOutput = true
+      if (!id && field !== 'bin' && /^(?:\.\/)?(?:dist\/|lib\/)?index\.[cm]?js$/.test(spec)) indexOutput = true
       if (id && !entries.has(id)) entries.set(id, field)
     }
     function conditions(value, depth = 0) {
@@ -48,8 +63,11 @@ export function projectHints(metadata, find) {
         typeof data[k]?.[name] === 'string')
       if (field) stack.push({ label, field })
     }
-    const primary = dir !== '.' && tokens.includes(posix.basename(dir).toLowerCase())
-    packages.push({ manifest, entries: [...entries], stack, ...(primary && { primary }), ...(indexOutput && { indexOutput }) })
+    const primary = dir !== '.' && (tokens.includes(posix.basename(dir).toLowerCase()) ||
+      (tokens.length > 0 && root === data.name))
+    const usedBy = consumers.get(data.name)
+    packages.push({ manifest, entries: [...entries], stack, ...(primary && { primary }),
+      ...(indexOutput && { indexOutput }), ...(usedBy && { usedBy }) })
   }
   return packages
 }

@@ -32,6 +32,8 @@ export function projectProfile(graph, forward, reverse) {
     .map(id => roots.get(id)))
   const facades = new Set(graph.links.filter(l => l.kind === 're-export' && !l.typeOnly &&
     source(l.target) && roots.get(l.source) !== roots.get(l.target)).map(l => l.source))
+  const reexports = new Set(graph.links.filter(l => l.kind === 're-export' && !l.typeOnly &&
+    source(l.target)).map(l => l.source))
   const starts = []
   const importance = new Map()
   for (const id of ids.filter(source)) {
@@ -43,11 +45,12 @@ export function projectProfile(graph, forward, reverse) {
     const prefix = roots.get(id)
     const relative = id.slice(prefix.length)
     const pkg = packages.get(prefix)
-    const inferredIndex = pkg?.primary && pkg.indexOutput && /^src\/index\.[cm]?[jt]sx?$/.test(relative)
+    const inferredIndex = pkg?.primary && pkg.indexOutput && /^(?:src|lib)\/index\.[cm]?[jt]sx?$/.test(relative)
     const otherPackages = new Set([...forward.get(id)].filter(source).map(target => roots.get(target)))
     otherPackages.delete(prefix)
     const publicIndex = /^src\/(?:index|public|node)\/index\.[cm]?[jt]sx?$/i.test(relative)
-    const conventionalName = conventional.test(relative) || publicIndex ||
+    const sourceEntry = !prefix && /^src\/(?:[\w-]+-)?entry\.[cm]?[jt]sx?$/i.test(relative) && reexports.has(id)
+    const conventionalName = conventional.test(relative) || publicIndex || sourceEntry || inferredIndex ||
       /^(?:src\/)?[^/]+\/__init__\.py$/i.test(relative)
     if (!entry && !conventionalName && (incoming || !outgoing)) continue
     // Prefer connected source over a workspace's stub that only loads dist.
@@ -58,6 +61,10 @@ export function projectProfile(graph, forward, reverse) {
     // example website or adapter's index inside a nested package.
     if (!prefix && /^src\/(?:index|main|app)\.[cm]?[jt]sx?$/i.test(relative) && outgoing) score += 50
     if (!prefix && publicIndex && outgoing) score += 32
+    if (sourceEntry) score += 32
+    // Prefer a shared package to a single adapter when both have plausible indexes.
+    if (prefix && conventionalName && outgoing && pkg?.usedBy) score += pkg.usedBy / (pkg.usedBy + 1)
+    if (prefix && inferredIndex && outgoing && relative.startsWith('lib/')) score += 44
     if (pkg?.primary && ((conventionalName && outgoing) || inferredIndex)) score += 30
     // A declared public source may use an unconventional directory name.
     if (pkg?.primary && entry && entry.field !== 'bin' && relative.startsWith('src/')) score += 100
@@ -71,6 +78,7 @@ export function projectProfile(graph, forward, reverse) {
     if (prefix && !relative.startsWith('src/') && sourceRoots.has(prefix)) score -= 15
     if (/^(src\/)?main[/.]/i.test(relative)) score += 8
     const reason = entry ? entry.manifest + ' · ' + entry.field :
+      sourceEntry ? 'Entry filename with public re-exports' :
       inferredIndex ? 'Likely source for the package index · output outside scan' :
       conventionalName ? (facades.has(id) ? 'Re-exports from another package' :
         prefix ? 'Package source convention' : 'Entry filename convention') :
