@@ -31,6 +31,12 @@ The editor includes multi-file projects with a file tree, a genuine shell in the
 
 ---
 
+## Try the student walkthrough
+
+Why does a $10 lunch cost a student $9? Follow the checkout function to the discount rule, open its source citation and decide what to test before changing the rate. The eight-file example runs with Node.js. Exploring its graph and checking citations need no AI service.
+
+[Watch the 48-second demo](https://raw.githubusercontent.com/Rhythm2006/Code-Canvas/32c49da173fd2d9b986315933fde595cd0d88df6/docs/launch/the-nine-dollar-lunch.mp4) · [Download the example](https://raw.githubusercontent.com/Rhythm2006/Code-Canvas/32c49da173fd2d9b986315933fde595cd0d88df6/docs/launch/CampusCafe.zip) · [Follow the exercise](docs/launch/student-walkthrough.md) · [Find a feature by use case](docs/launch/feature-guide.md)
+
 ## Features
 
 - **Draw on your code.** A transparent [Excalidraw](https://excalidraw.com/) canvas sits over the [Monaco](https://microsoft.github.io/monaco-editor/) editor. One key flips which layer receives input. No license key and no watermark — the drawing engine is MIT.

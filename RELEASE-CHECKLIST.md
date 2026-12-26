@@ -1,6 +1,16 @@
 # Code Canvas release checklist
 
-The current review branch is [feature/phase-9-4-final-qa](https://github.com/Rhythm2006/Code-Canvas/tree/feature/phase-9-4-final-qa). The branch and Actions run are public. Keep the release in draft until review and approval. The target date for a public beta is 29 December 2026. The stable download remains on 1.0.0.
+The current review branch is [feature/phase-10-launch-materials](https://github.com/Rhythm2006/Code-Canvas/tree/feature/phase-10-launch-materials). The branch and Actions run are public. Keep the release in draft until review and approval. The target date for a public beta is 29 December 2026. The stable download remains on 1.0.0.
+
+## Phase 10 · Launch materials
+
+[Student exercise and video](docs/launch/student-walkthrough.md) · [Feature guide](docs/launch/feature-guide.md) · [First-use observation sheet](docs/launch/first-use.md)
+
+The demo uses the Beta 2 code in a headless Linux build. No installed application code changed. The [desktop walkthrough](qa/student-walkthrough.cjs) opens a temporary copy of CampusCafe. It checks the entry point, eight files and nine links, two call sites, three selected context files, the offline definition citation, the impact path and four saved tasks with prerequisites. Run `npm run build` followed by `node qa/student-walkthrough.cjs` with the project dependencies installed. The local unit suite passed 106 tests including the example.
+
+The sample ZIP matches all eight source files. In a separate copy, changing the rate to 15% produced an $8.50 student receipt and a $10 guest receipt. The old student assertion failed as expected. Updating only the two student expectations restored all four checks. The 48-second H.264/AAC export was decoded, visually sampled and checked for audio.
+
+**Still open.** Observe a first-time user without showing the demo first. Keep platform warnings visible in the distribution review. This branch does not publish a beta or change the website.
 
 ## Phase 9.4 · Final QA
 
@@ -280,5 +290,5 @@ The installed-app smoke test and the stress run are separate. The stress run use
 - [x] **9.2 · Accuracy.** Reviewed the five Vite and Vitest differences, corrected Kit and Lit suggestions, separated package folders and verified ambiguous questions on unfamiliar code. See the limits above.
 - [x] **9.3 · Stability and usability.** Automated first-use, recovery, failed-save, extended-session and backed-up profile upgrade checks passed. See the platform limits above. Human observation remains open. Hosted installer results are above.
 - [x] **9.4 · Final QA.** Audited 50 distinct checkouts, verified download and installer identity, and exercised fresh installs, upgrades and regressions. See the [review record](docs/phase-9-4-qa.md) for exclusions and remaining warnings.
-- [ ] **10 · Launch materials.** Document each feature with a reproducible use case, include a student walkthrough and record the demo after validating the workflows.
+- [x] **10 · Launch materials.** Added a feature guide, runnable student exercise, first-use protocol and a recorded demo. The human session remains open.
 - [ ] **11 · Public beta.** Review the exact installers, the Windows publisher warning and the macOS notarization warning. Obtain approval before distributing downloads or changing the public site.
