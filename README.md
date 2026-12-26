@@ -10,7 +10,7 @@ Explore a folder in **Graph** to see which files depend on one another, follow b
 
 The editor includes multi-file projects with a file tree, a genuine shell in the output panel that accepts program input, and a runner that compiles and executes **many languages** using the toolchains already installed on your computer.
 
-**1.1.0 Beta 1** is a preview for Windows x64 and Apple silicon Macs. See [Install](#install) for verification steps. The [website](https://rhythm2006.github.io/code-canvas-website/) provides the stable release.
+**1.1.0 Beta 2** is available for review on Windows x64 and Apple silicon Macs. Read the [review notes and checksums](docs/phase-9-4-qa.md) before following the [installation steps](#install). The [website](https://rhythm2006.github.io/code-canvas-website/) provides the stable release.
 
 ```
 ┌───────────────────────────────────────────────────────────┐

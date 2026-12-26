@@ -1,6 +1,16 @@
 # Code Canvas release checklist
 
-The current review branch is [feature/phase-9-3-stability](https://github.com/Rhythm2006/Code-Canvas/tree/feature/phase-9-3-stability). The branch and Actions run are public. Keep the release in draft until review and approval. The target date for a public beta is 29 December 2026. The stable download remains on 1.0.0.
+The current review branch is [feature/phase-9-4-final-qa](https://github.com/Rhythm2006/Code-Canvas/tree/feature/phase-9-4-final-qa). The branch and Actions run are public. Keep the release in draft until review and approval. The target date for a public beta is 29 December 2026. The stable download remains on 1.0.0.
+
+## Phase 9.4 · Final QA
+
+[Beta 2 review and checksums](docs/phase-9-4-qa.md) · [Desktop builds](https://github.com/Rhythm2006/Code-Canvas/actions/runs/52008646802) · [50-project audit](https://github.com/Rhythm2006/Code-Canvas/actions/runs/52008646777) · [Fresh installs and upgrades](https://github.com/Rhythm2006/Code-Canvas/actions/runs/52009086578)
+
+**1.1.0-beta.2** at `712cb85` is the current review candidate. The earlier Beta 1 draft and the stable release are unchanged. The review archives may require GitHub sign-in.
+
+* Both installers passed the automated desktop and recovery checks. The downloaded files passed checksum verification, fresh installation and upgrade checks. Gatekeeper rejected the ad-hoc Mac build. Windows reported an unsigned installer.
+* 50 projects reproduced their links and symbols. Six scans were partial. The resolver comparison matched 55,260 of 55,425 eligible references across 44 projects. Three starting suggestions improved. The 79 offline questions passed separately. The results do not establish an accuracy rate for architecture descriptions or model responses.
+* Keep the five-minute human study open. Document the limitations of mixed-language workspaces, Flow fixtures and experimental imports before wider use. Review signing and obtain release approval separately.
 
 ## Phase 9.3 · Stability and usability
 
@@ -30,7 +40,7 @@ The drawing test caught a conflict before the user made a stroke. Tool and focus
 
 ### Upgrade and first use
 
-On headless Linux, the test built [v1.0.0](https://github.com/Rhythm2006/Code-Canvas/tree/v1.0.0) against the available development dependencies, opened a disposable project, opened two tabs and drew a rectangle. It backed up the entry file, drawing file and settings before starting the beta on the same profile. Both tabs and the active file returned. The saved source and drawings were byte-identical before the beta made any edits. After the recovery checks the test restored the backed-up files. A clean-machine installer upgrade remains in Phase 9.4.
+On headless Linux, the test built [v1.0.0](https://github.com/Rhythm2006/Code-Canvas/tree/v1.0.0) against the available development dependencies, opened a disposable project, opened two tabs and drew a rectangle. It backed up the entry file, drawing file and settings before starting the beta on the same profile. Both tabs and the active file returned. The saved source and drawings were byte-identical before the beta made any edits. After the recovery checks the test restored the backed-up files. Phase 9.4 covers hosted upgrades with the actual installers.
 
 For a separate scripted first-use check, a fresh profile opened [Preact](https://github.com/preactjs/preact/tree/de320a8d1ddda6a1b67713479366f9d66c236ff9). **Where should I start?** showed `src/index.js`. **How does a feature work?** located `createElement` and traced it to `createVNode`. AI context cited [line 32](https://github.com/preactjs/preact/blob/de320a8d1ddda6a1b67713479366f9d66c236ff9/src/create-element.js#L32), and Impact listed `src/index.js` as a consumer. The [five-minute human study](docs/phase-9-readiness.md#4-first-use) is still open. Automation verifies navigation and source evidence only.
 
@@ -268,7 +278,7 @@ The installed-app smoke test and the stress run are separate. The stress run use
 ## Review sequence
 
 - [x] **9.2 · Accuracy.** Reviewed the five Vite and Vitest differences, corrected Kit and Lit suggestions, separated package folders and verified ambiguous questions on unfamiliar code. See the limits above.
-- [x] **9.3 · Stability and usability.** Automated first-use, recovery, failed-save, extended-session and backed-up profile upgrade checks passed. See the platform limits above. Human observation and clean-machine installer checks remain open.
-- [ ] **9.4 · Final QA.** Expand the independent sample to 50 projects. Count repeat scans once. Check installer identity, clean browser downloads on both platforms, checksums, upgrades and regression results on the chosen candidate.
+- [x] **9.3 · Stability and usability.** Automated first-use, recovery, failed-save, extended-session and backed-up profile upgrade checks passed. See the platform limits above. Human observation remains open. Hosted installer results are above.
+- [x] **9.4 · Final QA.** Audited 50 distinct checkouts, verified download and installer identity, and exercised fresh installs, upgrades and regressions. See the [review record](docs/phase-9-4-qa.md) for exclusions and remaining warnings.
 - [ ] **10 · Launch materials.** Document each feature with a reproducible use case, include a student walkthrough and record the demo after validating the workflows.
 - [ ] **11 · Public beta.** Review the exact installers, the Windows publisher warning and the macOS notarization warning. Obtain approval before distributing downloads or changing the public site.
