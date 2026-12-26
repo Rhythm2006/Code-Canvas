@@ -1,0 +1,40 @@
+name: Verify pinned review downloads
+on:
+  push:
+    branches: ['feature/phase-9-4-final-qa']
+    paths:
+      - '.github/workflows/review-qa.yml'
+      - 'qa/native-*.cjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        scenario: [fresh, upgrade]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Download verified artifacts with a new Chrome profile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node qa/native-download.cjs --${{ matrix.scenario }}
+      - name: Verify packaged identity and exercise installation
+        run: node qa/native-install.cjs --${{ matrix.scenario }}
+      - name: Regression suite
+        if: matrix.scenario == 'fresh'
+        run: npm test
