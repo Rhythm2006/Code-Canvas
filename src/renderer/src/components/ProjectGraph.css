@@ -304,6 +304,16 @@
 
 /* Avoid thousands of simultaneous opacity transitions on a dense map. */
 .graph-map[data-dense] * { transition: none !important; }
+/* Avoid an isolated opacity group per background file. Fade the ink
+   directly instead. Keep status rings, keyboard focus and routes legible. */
+.file-view .graph-map[data-dense] .has-focus [data-node]:not(.is-near, .is-center, [data-route], :focus-visible) {
+  opacity: 1;
+  fill-opacity: .15;
+  stroke-opacity: .15;
+}
+.file-view .graph-map[data-dense] .has-focus [data-node]:not(.is-near, .is-center, [data-route], :focus-visible) text {
+  stroke: none;
+}
 .graph-map[data-dense] [data-node]:not(.has-label, .is-center, [data-route], :focus-visible) text { display: none; }
 
 .graph-pages {

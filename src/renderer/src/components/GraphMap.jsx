@@ -78,35 +78,44 @@ const PageMarks = memo(function PageMarks({ active, children }) {
   return active ? children : null
 }, (previous, next) => !next.active && previous.source === next.source)
 
+// Keep unchanged SVG subtrees and their pointer handlers across selections.
+const NodeMark = memo(function NodeMark({ node, state, color, selected, traced, motion, selectRef }) {
+  const { id, label, r, folder, custom, tint, caption } = node
+  const name = caption || (custom ? label : id)
+  return <g data-node={id} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={name} tabIndex={0}
+    aria-pressed={selected} data-route={traced || undefined} style={{ '--dot': tint || color }}
+    onPointerEnter={() => motion.current.hover(id)} onPointerLeave={() => motion.current.hover(null)}
+    onFocus={() => motion.current.hover(id)} onBlur={() => motion.current.hover(null)}
+    onKeyDown={e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRef.current(id) }
+    }}>
+    <title>{state ? name + ' · Tasks · ' + labels[state] : name}</title>
+    {state && <circle data-task-status={state} r={r + 7} fill="none" stroke={statusColors[state]}
+      strokeWidth="1.75" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+    <circle r={r} pointerEvents="all" stroke="none" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="none" />
+    <circle className="node-ring" r={r + 4} />
+    <circle className="node-dot" r={r} />
+    {folder && <path className="arch-folder" d="M-8 -6H-2L0 -4H8V6H-8Z" transform={'scale(' + r / 15 + ')'} />}
+    <text y={r} dy="1.22em" textAnchor="middle">{label}</text>
+  </g>
+})
+
 function Marks({ model: props, motion }) {
+  const selectRef = useRef(props.onSelect)
+  useLayoutEffect(() => { selectRef.current = props.onSelect }, [props.onSelect])
   const { nodes, selection, impact, analysis, route, options } = props
   const inspectRef = useRef(props.onInspect)
   useLayoutEffect(() => { inspectRef.current = props.onInspect }, [props.onInspect])
   return <>
     <Connections captions={props.captions} links={props.links} inspected={props.inspected} route={route} inspectRef={inspectRef} />
     {nodes.map(node => {
-      const { id, label, r, folder, custom, tint, caption } = node
+      const { id } = node
       const state = !impact && props.fileStates?.get(id)
-      const name = caption || (custom ? label : id)
       const color = !impact ? options.colors ? colors[category(id)] : '#a5a4ad'
         : id === selection ? '#fafafa' : analysis.cycle.has(id) ? '#ff9a91'
         : analysis.distance.get(id) === 1 ? '#83e0c5' : '#adbcff'
-      return <g key={id} data-node={id} data-folder={folder || undefined} data-custom={custom || undefined} role="button" aria-label={name} tabIndex={0}
-        aria-pressed={selection === id} data-route={route.has(id) || undefined} style={{ '--dot': tint || color }}
-        onPointerEnter={() => motion.current.hover(id)} onPointerLeave={() => motion.current.hover(null)}
-        onFocus={() => motion.current.hover(id)} onBlur={() => motion.current.hover(null)}
-        onKeyDown={e => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); props.onSelect(id) }
-        }}>
-        <title>{state ? name + ' · Tasks · ' + labels[state] : name}</title>
-        {state && <circle data-task-status={state} r={r + 7} fill="none" stroke={statusColors[state]}
-          strokeWidth="1.75" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
-        <circle r={r} pointerEvents="all" stroke="none" strokeWidth="12" vectorEffect="non-scaling-stroke" fill="none" />
-        <circle className="node-ring" r={r + 4} />
-        <circle className="node-dot" r={r} />
-        {folder && <path className="arch-folder" d="M-8 -6H-2L0 -4H8V6H-8Z" transform={'scale(' + r / 15 + ')'} />}
-        <text y={r} dy="1.22em" textAnchor="middle">{label}</text>
-      </g>
+      return <NodeMark key={id} node={node} state={state} color={color} selected={selection === id}
+        traced={route.has(id)} motion={motion} selectRef={selectRef} />
     })}
   </>
 }

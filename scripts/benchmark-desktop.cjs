@@ -103,6 +103,18 @@ async function benchmark(count, rounds) {
       // Playwright round trip to any of the measured interactions.
       const stalls = window.graphStalls = { initial:0, search:0, select:0, focus:0, restore:0, clear:0 }
       let phase = 'initial'
+      const frames = []
+      const record = entries => {
+        for (const e of entries) {
+          frames.push({ ms:Math.round(e.duration), phase,
+            scriptMs:Math.round(e.scripts.reduce((total,s) => total + s.duration,0)),
+            renderMs:e.renderStart ? Math.round(e.startTime + e.duration - e.renderStart) : 0 })
+        }
+      }
+      const observer = new PerformanceObserver(list => record(list.getEntries()))
+      if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')) {
+        observer.observe({type:'long-animation-frame'})
+      }
       function mark(event) {
         if (event.target.closest('.graph-search')) {
           phase = event.key === 'Enter' ? 'select' : 'search'
@@ -118,7 +130,9 @@ async function benchmark(count, rounds) {
       window.stopFrameProbe = () => {
         cancelAnimationFrame(window.frameRequest)
         for (const event of events) document.removeEventListener(event, mark, true)
-        return { gaps:window.frameGaps, stalls }
+        record(observer.takeRecords())
+        observer.disconnect()
+        return { gaps:window.frameGaps, stalls, frames, paneWidth:document.querySelector('.file-view').clientWidth }
       }
       let last = performance.now()
       function frame(now) {
@@ -165,10 +179,14 @@ async function benchmark(count, rounds) {
       cycles.push(sample)
       if ((i+1) % 10 === 0) console.log('Graph cycle', JSON.stringify({ count, cycle:i+1, ...sample }))
     }
-    const { gaps, stalls } = await page.evaluate(() => window.stopFrameProbe())
+    const { gaps, stalls, frames, paneWidth } = await page.evaluate(() => window.stopFrameProbe())
     assert.equal(Object.values(stalls).reduce((a,b) => a+b,0),gaps.filter(ms => ms > 100).length)
     assert.ok(gaps.length)
     const percentile = (list, p) => Math.round([...list].sort((a,b) => a-b)[Math.ceil(list.length*p)-1])
+    console.log('Frame profile',JSON.stringify({ count, paneWidth, frames:frames.length,
+      longest:frames.sort((a,b) => b.ms-a.ms).slice(0,6),
+      totalScriptMs:frames.reduce((sum,f) => sum+f.scriptMs,0),
+      totalRenderMs:frames.reduce((sum,f) => sum+f.renderMs,0) }))
     const times = cycles.map(c => c.searchMs)
     const rss = cycles.map(c => c.workingSetMiB)
     console.log('Graph results', JSON.stringify({ count, rounds, graphMs, idle, zoom, initialMiB, initialHeapMiB,

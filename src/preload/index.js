@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 const api = {
   platform: process.platform,
+  largeMapWindow: active => ipcRenderer.send('window:large-map', active),
   onCloseRequest: (check) => {
     const handler = async (_event, quitting) => {
       let proceed = false

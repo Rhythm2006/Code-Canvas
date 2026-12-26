@@ -336,6 +336,15 @@ ipcMain.handle('project:setRoot', async (_e, dir) => {
 ipcMain.handle('settings:get', () => settings)
 ipcMain.handle('settings:set', (_e, patch) => saveSettings(patch))
 
+// Avoid full-window backdrop compositing while navigating a large map.
+// Keep the regular macOS toolbar and sidebar material in all other views.
+if (isMac) ipcMain.on('window:large-map', (event, active) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (!win || win.isDestroyed() || typeof active !== 'boolean') return
+  win.setVibrancy(active ? null : 'sidebar')
+  win.setBackgroundColor(active ? '#262628' : '#00000000')
+})
+
 // --- project graph ----------------------------------------------------------
 
 let scanWorker

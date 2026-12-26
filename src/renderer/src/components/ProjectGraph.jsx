@@ -76,6 +76,12 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const [depth, setDepth] = useState(saved.depth ?? Number.MAX_SAFE_INTEGER)
   const inspector = useRef(null)
   const [graph, setGraph] = useState(empty)
+  const largeMap = graph.nodes.length > pageSize
+  useEffect(() => {
+    if (!largeMap || window.api.platform !== 'darwin') return
+    window.api.largeMapWindow(true)
+    return () => window.api.largeMapWindow(false)
+  }, [largeMap])
   const [scanStep, setScanStep] = useState(saved.scanStep ?? 1)
   const launchBoard = useRef(saved.launchBoard)
   const [book, setBook] = useState(null)
@@ -175,8 +181,10 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
     return { items, count }
   }, [selection, outgoing, graph.nodes, targetFilter])
   const impactFor = useMemo(() => indexImpact(graph.links), [graph.links])
-  const analysis = useMemo(() => selection && impactFor(selection), [selection, impactFor])
   const showingImpact = impact && !!selection
+  const analysis = useMemo(() => showingImpact ? impactFor(selection) : null, [selection, impactFor, showingImpact])
+  const dependentCount = useMemo(() => selection && !showingImpact ? impactFor.count(selection) : 0,
+    [selection, impactFor, showingImpact])
   const path = showingImpact && trace && analysis.distance.get(trace) <= depth ? analysis.pathToStart(trace) : []
   const route = path.length ? new Map(path.map((id, i) => [id, path[i + 1]])) : emptyRoute
   const focused = !!selection && local
@@ -450,7 +458,7 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           <FileTasks plan={plan} file={selection} />
           <SketchButton file={selection} graph={graph} workspace={workspace} openBoard={openBoard} />
           <p>{symbols?.length ? symbols.filter(s => s.exported).length + ' exported symbols · ' : ''}
-            {new Set(outgoing.filter(isDependency).map(l => l.target)).size} dependencies · {analysis.consumers.length} potential dependents</p>
+            {new Set(outgoing.filter(isDependency).map(l => l.target)).size} dependencies · {dependentCount} potential dependents</p>
           {workspace.boards.filter(b => b.file === selection && b.symbol && !b.detached).map(b =>
             <button className="note-anchor" key={b.id} onClick={() => openBoard(selection, b.symbol, b)}>Sketch · {b.symbol.name}</button>)}
           {outgoing.filter(l => l.anchors?.length && graph.symbols[l.target]).map(l => l.anchors.map(name => {

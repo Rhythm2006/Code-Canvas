@@ -30,7 +30,18 @@ export function indexImpact(links) {
     forward.get(source).push(target)
     reverse.get(target).push(source)
   }
-  return start => traceImpact(start, forward, reverse)
+  const analyze = start => traceImpact(start, forward, reverse)
+  // Selection only needs a count. Visit each dependent once and leave path,
+  // cycle and distance allocation to the explicit Impact view.
+  analyze.count = start => {
+    const seen = new Set([start])
+    for (const id of seen) {
+      const callers = reverse.get(id)
+      if (callers) for (const caller of callers) seen.add(caller)
+    }
+    return seen.size - 1
+  }
+  return analyze
 }
 
 export function analyzeImpact(start, links) {

@@ -46,11 +46,30 @@ async function session() {
       return [Number(counts[1]),Number(counts[2])]
     }
     const start = performance.now()
-    const memory = async () => app.evaluate(({ app }) =>
-      Math.round(app.getAppMetrics().reduce((s,m) => s+m.memory.workingSetSize,0)/1024))
-    const sample = async fields => console.log(JSON.stringify({
-      seconds: Math.round((performance.now()-start)/1000), ...fields, workingSetMiB:await memory(),
-    }))
+    // Compare like-for-like checkpoints on the second project. Keep
+    // process totals separate from the live renderer heap. Never force GC.
+    const cdp = await page.context().newCDPSession(page)
+    const samples = []
+    const sample = async fields => {
+      const mem = await app.evaluate(({ app }) => {
+        const parts = {}
+        let total = 0
+        for (const m of app.getAppMetrics()) {
+          const kb = m.memory.workingSetSize
+          parts[m.type] = (parts[m.type] || 0) + kb
+          total += kb
+        }
+        return { workingSetMiB:Math.round(total / 1024),
+          processes:Object.fromEntries(Object.entries(parts).map(([k,v]) => [k, Math.round(v/1024)])),
+          mainHeapMiB:Math.round(process.memoryUsage().heapUsed/1048576) }
+      })
+      const { usedSize } = await cdp.send('Runtime.getHeapUsage')
+      const dom = await cdp.send('Memory.getDOMCounters')
+      const row = { seconds:Math.round((performance.now()-start)/1000), ...fields, ...mem,
+        rendererHeapMiB:Math.round(usedSize/1048576), ...dom }
+      samples.push(row)
+      console.log(JSON.stringify(row))
+    }
     const expected = []
     for (let round = 1; round <= rounds; round++) {
       for (const [project, root] of roots.entries()) {
@@ -96,6 +115,13 @@ async function session() {
         assert.deepEqual(errors,[])
       }
     }
+    const checkpoints = samples.filter(s => s.project === 1 && s.refresh)
+    const block = Math.max(1,Math.floor(checkpoints.length / 3))
+    const median = rows => rows.map(s => s.workingSetMiB).sort((a,b) => a-b)[Math.floor(rows.length / 2)]
+    console.log('Session results',JSON.stringify({ rounds, seconds:samples.at(-1).seconds, counts:expected,
+      peakMiB:Math.max(...samples.map(s => s.workingSetMiB)), block,
+      middleMiB:median(checkpoints.slice(block,2*block).length ? checkpoints.slice(block,2*block) : checkpoints),
+      lateMiB:median(checkpoints.slice(-block)), final:samples.at(-1) }))
   } finally {
     await app?.close()
     await rm(profile,{recursive:true,force:true,maxRetries:3})

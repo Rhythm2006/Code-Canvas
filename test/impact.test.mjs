@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeImpact } from '../src/renderer/src/lib/impact.mjs'
+import { analyzeImpact, indexImpact } from '../src/renderer/src/lib/impact.mjs'
 
 const edge = (source, target, kind = 'import') => ({ source, target, kind })
 
@@ -31,4 +31,20 @@ test('cycle trace returns to selection, excludes upstream dependents and termina
   }
   assert.deepEqual(analyzeImpact('isolated', links).consumers, [])
   assert.deepEqual(analyzeImpact('client', links).loop, [])
+})
+
+test('selection counts match the full impact view across cycles and repeated references', () => {
+  const index = indexImpact([
+    { source:'a', target:'b', kind:'import' },
+    { source:'a', target:'b', kind:'require' },
+    { source:'b', target:'c', kind:'re-export' },
+    { source:'c', target:'a', kind:'import' },
+    { source:'d', target:'a', kind:'include' },
+    { source:'e', target:'a', kind:'manual' },
+    { source:'f', target:'c', kind:'import', typeOnly:true },
+  ])
+  for (const id of ['a','b','c','d','e','f','missing']) {
+    assert.equal(index.count(id), index(id).consumers.length)
+  }
+  assert.equal(index.count('b'), 3)
 })
