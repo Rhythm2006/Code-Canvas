@@ -4,9 +4,28 @@ The current review branch is [feature/phase-9-1-performance](https://github.com/
 
 ## Phase 9.1 · Large projects and desktop performance
 
-**23 December checkpoint.** Resume with [the desktop run for 67ca2f9](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51336541108). Check both installed-app pointer tests and the frame gaps grouped by the last interaction. This build avoids rewriting unchanged SVG paths on return from Focus. Its results are pending at this checkpoint.
+### 26 December review build
 
-[88b0f30](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51334888527) passed 90 tests and installed-app checks on both platforms. On the 10,001-file fixture, Windows averaged 64 FPS across 100 cycles, with no frame gaps over 100 ms and a peak of 906 MiB. Mac averaged 29 FPS, with 349 such gaps and a peak of 1,019 MiB. Zoom alone reached 64 and 58 FPS respectively. Mac responsiveness remains open.
+[Desktop run for e7ce410](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51931127570) · [Windows x64](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51931127570/artifacts/17905183077) · [Mac Apple silicon](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51931127570/artifacts/17905383351)
+
+The time-limited GitHub Actions archives include checksums and may require sign-in. Both builds passed 90 unit tests and installed-app smoke checks. The separate Electron benchmark completed 100 search, focus, restore and clear cycles with the expected neighbors, preserved pointer behavior and expanded to 12,001 files. Both platforms verified the connection picker limit, case-insensitive filtering and exclusion of the selected file.
+
+| Hosted runner | 1,000 cold ms | 10,001 cold ms | 11 edits median / max ms | Search median / p95 ms | Zoom / loop FPS | Gaps over 100 ms | Start / peak / end MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Windows x64 | 336 | 2,699 | 156 / 190 | 360 / 368 | 64 / 64 | 0 | 696 / 851 / 725 |
+| Mac Apple silicon | 178 | 2,463 | 75 / 129 | 417 / 1,018 | 60 / 38 | 242 | 865 / 1,029 / 1,026 |
+
+**Open on Mac.** The interaction loop missed the 45 FPS floor. Of 242 long frame gaps, 123 followed selection, 108 followed clearing, nine followed Focus and two followed returning to the full map. The working set at cycles 80, 90 and 100 measured 937, 951 and 1,026 MiB. Profile rendering and memory on Apple silicon before claiming consistent performance. The previous two Mac runs averaged 44 and 29 FPS. Runner variation prevents attributing the timing difference to one change.
+
+### Selection performance
+
+The [23 December build](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51336541108) passed both installed-app checks. On Mac, 103 long frame gaps followed selection, 68 followed clearing, three followed Focus and none followed returning to the full map. These categories describe the last interaction observed before a gap. They do not establish its cause.
+
+[03827f4](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51929990211) keeps the map width stable between selections in wide workspaces. Clearing a selection replaces the inspector with a short list of recently viewed paths. The desktop benchmark checks the list order, reopening a file, hiding the list at 820 px, preserving map width at 940 px and reclaiming that space when the list closes. Both platforms passed. The Mac interaction loop still recorded 350 long gaps, including 154 after selection and 165 after clearing.
+
+[e7ce410](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51931127570) skips identical camera transforms and bounds the list of connection targets to 100 while still counting every eligible match. A local diagnostic repeated 12 cycles with 10,001 files in a 1,360 × 810 headless Electron window. A mutation observer on the SVG world counted 47 same-value transform writes before the change and zero afterward. Both runs recorded 25 changes to the transform. The local check measures redundant work. Use the hosted results above for platform comparisons.
+
+### Review criteria
 
 Use this list for the release decision. The [Phase 9 review](docs/phase-9-readiness.md) records the previous baseline. A passing build checks correctness. It does not approve performance or distribution.
 
@@ -17,7 +36,7 @@ Use this list for the release decision. The [Phase 9 review](docs/phase-9-readin
 - [x] Run 90 unit tests and smoke-test the installed Windows x64 and Apple silicon apps on hosted runners.
 - [x] Complete 100 consecutive search, focus and clear cycles on each platform with exact neighbor checks and no recorded page errors or crashes.
 - [x] Meet cold scanner targets of under 3 seconds at 1,000 files and under 15 seconds at 10,001 files on the synthetic fixtures.
-- [x] Verify under-200 ms comment edits at 10,001 files on both platforms. All 11 samples per platform passed in [a3ad3f9](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51334483818) and 88b0f30. In the latter, median / maximum times were 154 / 172 ms on Windows and 65 / 89 ms on Mac. Recheck each candidate.
+- [x] Verify under-200 ms comment edits at 10,001 files. All 11 samples per platform passed at `e7ce410`. Each scan checked metadata, parsed one file and reused the layout. Changes to imports, configuration or paths can require more work.
 - [x] Verify expansion to 12,001 files in Electron and cross-page focus on the newly indexed file on both platforms.
 - [ ] Verify responsive pan, zoom and selection on representative hardware. Aim for 45–60 frames/s and inspect stalls individually.
 - [x] Verify a progressive scan through 50,001 files, including an import across the discovery boundary.
@@ -26,11 +45,26 @@ Use this list for the release decision. The [Phase 9 review](docs/phase-9-readin
 
 ### Real desktop sessions
 
-The 15-round session on 88b0f30 was still running at the checkpoint. Eight full rounds between Linux and [Vite](https://github.com/vitejs/vite/tree/e89f649086e1fe3b5a8fa73185bffafdae01ed41) had passed. Each visit checked a 12-file AI context preview, unchanged counts after refresh and a fresh selection after switching projects. Verify the remaining rounds and memory trend before closing this item.
+**Latest result.** On 26 December, `e7ce410` completed 20 rounds in 394 seconds with 39 switches, 40 refreshes and 40 local 12-file previews. Both projects retained their counts across all refreshes. No selection carried over to another project. The largest working set sample was 1,429 MiB. After Vite refreshes the working set measured 866 MiB in round 1, 1,126 MiB in round 10 and 1,183 MiB in round 20. The last five Vite samples ranged from 1,173 to 1,280 MiB. Longer sessions and native memory profiles remain open.
+
+The first session completed 13 rounds between Linux and [Vite](https://github.com/vitejs/vite/tree/e89f649086e1fe3b5a8fa73185bffafdae01ed41). In round 14, the test still saw the 48,000-file button after requesting that expansion. The test used to read the old map whenever Refresh appeared enabled. The app now marks the graph busy as soon as its scan parameters change. The test waits for a new completed scan revision and reports failures separately, including when a refresh leaves both counts unchanged.
+
+On 26 December, `03827f4` finished all 15 rounds in 294 seconds in headless Electron on Linux. It switched projects 29 times and completed 30 refreshes. Each visit previewed 12 files locally. The selection survived a refresh and cleared on switching projects. The Linux map returned 60,000 paths and 910 links each time. Vite returned 2,711 paths and 2,446 links. No renderer errors or crashes were reported. The preview check sends no prompt and makes no claim about the quality of model answers.
+
+| Summed working set after refresh in MiB | Round 1 | Round 5 | Round 10 | Round 15 |
+| --- | ---: | ---: | ---: | ---: |
+| Linux source tree | 978 | 1,185 | 1,324 | 1,263 |
+| Vite | 766 | 1,035 | 1,226 | 1,259 |
+
+The largest sample across all steps was 1,326 MiB. The last Vite sample was 493 MiB above the first. Some samples fell between rounds. The test passed its correctness checks, but five minutes of samples cannot establish long-term memory stability.
+
+In a separate six-round diagnostic run, the debugger requested renderer garbage collection after each Vite refresh. The renderer JavaScript heap fell from 122–154 MiB to 26–27 MiB. Chromium reported 2,976 DOM nodes and 555 JavaScript event listeners at each checkpoint. The summed working set after collection ranged from 755 to 827 MiB. The app never requests collection in normal use. These measurements cover one renderer and cannot rule out growth in other processes or native allocations.
 
 On 23 December, the compiled app opened the [Linux 6.12 source tree](https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz) in headless Electron on Linux with GPU acceleration disabled. Discovery reached 60,000 paths in five steps. The graph contained 910 links. A separate scanner check at that limit counted 1,352 files checked for links and 55,396 skips. Many files exceed the remaining analysis budget. C and C++ detection covers quoted local includes. **Use this run to assess navigation and memory. The map cannot describe the full kernel architecture.**
 
-The [TypeScript compiler repository](https://github.com/microsoft/TypeScript/tree/fa381208a351c8293d38ea796aed80374e92b87a) exposed a stalled expansion at 24,000 paths. A malformed constructor in a test fixture caused the parser to throw an empty error. The scanner now reports the affected file as a parse issue, remembers it until the file changes and continues scanning. The partial graph reached 41,160 listed paths and 769 links.
+The [TypeScript compiler repository](https://github.com/microsoft/TypeScript/tree/fa381208a351c8293d38ea796aed80374e92b87a) exposed a stalled expansion at 24,000 paths. A malformed constructor in a test fixture caused the parser to throw an empty error. The scanner now reports the affected file as a parse issue, remembers it until the file changes and continues scanning. The partial graph reached 41,160 listed paths and 769 links. The 26 December run reproduced those counts on refresh, opened a 12-file preview and switched to Vite without carrying the selection over.
+
+A separate recovery check used 330 generated TypeScript files in headless Electron. Reopening a recent file jumped to the correct page. Moving the root folder out of reach and requesting a refresh showed a scan error and kept the last map. After restoring the folder and renaming a file, a retry cleared the error, removed the stale path from recent files and updated the link count from 329 to 328.
 
 ### Progressive scanning
 
@@ -116,7 +150,7 @@ The installed-app smoke test and the stress run are separate. The stress run use
 2. Run `npm run build` and `npm run benchmark:desktop`. The benchmark opens a disposable profile, verifies page navigation, searches for a file on another page, checks six exact neighbors plus the selected node, checks visible edge indices and returns to Files. It samples memory without forcing collection.
 3. Run `node scripts/benchmark-progressive.mjs` to exercise all five scan steps and the final 50,001-file cycle.
 4. Run `npm run benchmark:readiness -- <folder> ...` on local checkouts or use the pinned large project workflow. Record misses, differing targets and unsupported inputs alongside match counts.
-5. After building, run `npm run benchmark:session -- /path/to/linux-6.12 /path/to/vite 15` on trusted local copies. Use `npm run benchmark:session -- /path/to/TypeScript /path/to/vite 1 40000` to repeat the parser check. Both projects need at least 12 eligible context files. The benchmark uses a temporary app profile and logs samples as JSON. It never submits a prompt.
+5. After building, run `npm run benchmark:session -- /path/to/linux-6.12 /path/to/vite 20` on trusted local copies. Use `npm run benchmark:session -- /path/to/TypeScript /path/to/vite 1 40000` to repeat the parser check. Both projects need at least 12 eligible context files. The benchmark uses a temporary app profile and logs samples as JSON. It never submits a prompt.
 
 ## Remaining review sequence
 
