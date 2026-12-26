@@ -130,3 +130,36 @@ test('recognizes public entry folders and Python package entry points', () => {
     assert.equal(summarize(g).entries[0],file)
   }
 })
+
+test('workspace public source outranks unrelated packages even with an unconventional entry', () => {
+  const manifest = 'packages/music/package.json', tool = 'packages/effects/src/index.js'
+  const data = {
+    'package.json':{name:'@music-internal/monorepo'},
+    'packages/effects/package.json':{exports:'./src/index.js'},
+    [manifest]:{exports:{'.':{import:'./src/exports/index.js'}}},
+  }
+  const entry = 'packages/music/src/exports/index.js'
+  const paths = [...Object.keys(data),tool,'packages/effects/src/helper.js',entry]
+  const s = summarize(project(paths,[[tool,'packages/effects/src/helper.js']],data))
+  assert.equal(s.entries[0],entry)
+  assert.equal(s.profile.starts[0].reason,manifest+' · exports')
+  data[manifest] = {main:'index.js'}
+  const inferred = 'packages/music/src/index.ts'
+  const inferredStart = summarize(project([...paths,inferred],[],data)).profile.starts[0]
+  assert.equal(inferredStart.id,inferred)
+  assert.equal(inferredStart.declared,false)
+  assert.match(inferredStart.reason,/Likely source/)
+})
+
+test('a shared prefix never merges unrelated packages or hides a small entry package', () => {
+  const entry = 'packages/zone-core/src/index.ts'
+  const paths = [entry,'packages/zone-utils/src/index.ts',...Array.from({length:10},(_,i) => 'packages/a'+i+'/src/main.ts')]
+  const graph = project(paths,[],{'package.json':{source:entry}})
+  const view = systemMap(graph,summarize(graph))
+  assert.equal(view.groups.size,10)
+  assert.deepEqual(view.groups.get(view.owner.get(entry)).files,[entry])
+  assert.equal(view.groups.get(view.owner.get(entry)).label,'Zone core')
+  assert.equal(view.groups.get(view.owner.get(paths[1])).page,true)
+  assert.equal(view.dependencies,0)
+  assert.equal(view.owner.size,paths.length)
+})

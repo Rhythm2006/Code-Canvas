@@ -41,6 +41,7 @@ export function LinkEvidence({ root, link, revision, onJump, onSelect, onClose }
         <span>Line {range.startLineNumber}{range.typeOnly && ' · type only'}{range.dynamic && ' · dynamic'}
           {range.via === 'paths' && ' · path alias'}{range.via === 'baseUrl' && ' · baseUrl'}
           {range.via === 'workspace' && ' · workspace'} · Open source ↗</span>
+        {range.sibling && <span>Explicit JS path · TypeScript may resolve to {range.sibling}</span>}
         <code>{excerpt(lines, range).slice(0, 300)}</code>
       </button>
     ))}

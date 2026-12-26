@@ -69,7 +69,7 @@ function SourceAnswer({brief,disabled,jump}) {
   const { hits,caveat,limited } = brief.local
   return <>
     <div className="answer-guide">
-      <strong>{hits.length ? 'From selected files' : 'More evidence needed'}</strong>
+      <strong>{brief.local.ambiguous ? 'Possible matches' : hits.length ? 'From selected files' : 'More evidence needed'}</strong>
       <p>{caveat}</p>
     </div>
     <FactList hits={hits} disabled={disabled} jump={jump} />

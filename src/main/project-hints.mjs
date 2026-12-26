@@ -19,11 +19,13 @@ export function projectHints(metadata, find) {
     if (posix.basename(manifest) !== 'package.json') continue
     const dir = posix.dirname(manifest)
     const entries = new Map()
+    let indexOutput = false
     function record(spec, field) {
       if (typeof spec !== 'string' || !spec || /^(?:[/\\]|\w+:)/.test(spec)) return
       const path = posix.join(dir, spec.replaceAll('\\', '/'))
       if (path.startsWith('../') || (dir !== '.' && !path.startsWith(dir + '/'))) return
       const id = find(path)
+      if (!id && field !== 'bin' && /^(?:\.\/)?index\.[cm]?js$/.test(spec)) indexOutput = true
       if (id && !entries.has(id)) entries.set(id, field)
     }
     function conditions(value, depth = 0) {
@@ -47,7 +49,7 @@ export function projectHints(metadata, find) {
       if (field) stack.push({ label, field })
     }
     const primary = dir !== '.' && tokens.includes(posix.basename(dir).toLowerCase())
-    packages.push({ manifest, entries: [...entries], stack, ...(primary && { primary }) })
+    packages.push({ manifest, entries: [...entries], stack, ...(primary && { primary }), ...(indexOutput && { indexOutput }) })
   }
   return packages
 }

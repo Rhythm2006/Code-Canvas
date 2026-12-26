@@ -4,11 +4,11 @@ const conventional = /^(?:(?:src\/)?(?:main|index|app|server|__main__|cli)|(?:sr
 
 export function projectProfile(graph, forward, reverse) {
   const ids = [...forward.keys()]
-  const declared = new Map(), packages = new Set(), stack = new Map()
+  const declared = new Map(), packages = new Map(), stack = new Map()
   for (const pkg of graph.packages || []) {
     if (fileRole(pkg.manifest) !== 'Configuration & data') continue
     const prefix = pkg.manifest.slice(0, -'package.json'.length)
-    packages.add(prefix)
+    packages.set(prefix,pkg)
     for (const [id, field] of pkg.entries) declared.set(id, { field, manifest: pkg.manifest })
     for (const item of pkg.stack) {
       const old = stack.get(item.label)
@@ -16,7 +16,6 @@ export function projectProfile(graph, forward, reverse) {
         stack.set(item.label, { ...item, manifest: pkg.manifest })
     }
   }
-  const primary = new Set((graph.packages || []).filter(p => p.primary).map(p => p.manifest.slice(0, -'package.json'.length)))
   const roles = new Map(ids.map(id => [id, fileRole(id, declared.has(id))]))
   const source = id => roles.get(id) === 'Source'
   const counts = new Map()
@@ -43,6 +42,8 @@ export function projectProfile(graph, forward, reverse) {
     const entry = declared.get(id)
     const prefix = roots.get(id)
     const relative = id.slice(prefix.length)
+    const pkg = packages.get(prefix)
+    const inferredIndex = pkg?.primary && pkg.indexOutput && /^src\/index\.[cm]?[jt]sx?$/.test(relative)
     const otherPackages = new Set([...forward.get(id)].filter(source).map(target => roots.get(target)))
     otherPackages.delete(prefix)
     const publicIndex = /^src\/(?:index|public|node)\/index\.[cm]?[jt]sx?$/i.test(relative)
@@ -57,17 +58,20 @@ export function projectProfile(graph, forward, reverse) {
     // example website or adapter's index inside a nested package.
     if (!prefix && /^src\/(?:index|main|app)\.[cm]?[jt]sx?$/i.test(relative) && outgoing) score += 50
     if (!prefix && publicIndex && outgoing) score += 32
-    if (primary.has(prefix) && conventionalName && outgoing) score += 30
+    if (pkg?.primary && ((conventionalName && outgoing) || inferredIndex)) score += 30
+    // A declared public source may use an unconventional directory name.
+    if (pkg?.primary && entry && entry.field !== 'bin' && relative.startsWith('src/')) score += 100
     if (/^(website|playground|examples?)\//.test(id) && !entry) score -= 45
-    if (entry) score += entry.manifest === 'package.json' ? 120 : 32
+    if (entry) score += entry.manifest === 'package.json' ? 300 : 32
     if (conventionalName) score += 30
     if (outgoing) score += 18
     if (prefix) score += 4 * Math.min(4, otherPackages.size)
     if (prefix && facades.has(id)) score += 12
-    if (prefix && conventionalName && relative.startsWith('src/') && outgoing) score += 44
+    if (prefix && conventionalName && relative.startsWith('src/') && (outgoing || inferredIndex)) score += 44
     if (prefix && !relative.startsWith('src/') && sourceRoots.has(prefix)) score -= 15
     if (/^(src\/)?main[/.]/i.test(relative)) score += 8
     const reason = entry ? entry.manifest + ' · ' + entry.field :
+      inferredIndex ? 'Likely source for the package index · output outside scan' :
       conventionalName ? (facades.has(id) ? 'Re-exports from another package' :
         prefix ? 'Package source convention' : 'Entry filename convention') :
       'No detected source importers'

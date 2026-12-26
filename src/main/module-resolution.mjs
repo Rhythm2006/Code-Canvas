@@ -118,16 +118,17 @@ export function createResolver(metadata, find, warn) {
     }
     return dirs.get(dir)
   }
-  function file(base) {
+  function file(base, relativeImport = false) {
     if (!base) return
     const stem = base.replace(/\.([mc]?)js(x?)$/, '.$1ts$2')
     const direct = find(base) || (base !== stem && (find(stem) || find(stem + 'x'))) || find(base,extensions)
     if (direct) return direct
     // CommonJS directory imports consult main before index. Resolve one
-    // level in the scanned tree only, including a main pointing to a folder.
+    // level in the scanned tree only. A relative folder import may name
+    // a sibling via main. Keep workspace package targets package-local.
     const main = metadata.get(posix.join(base,'package.json'))?.main
     const target = local(base,main)
-    if (target && target !== base && (base === '.' || target.startsWith(base + '/'))) {
+    if (target && target !== base && (relativeImport || base === '.' || target.startsWith(base + '/'))) {
       const entry = find(target) || find(target,extensions) || find(posix.join(target,'index'),extensions)
       if (entry) return entry
     }
@@ -157,7 +158,18 @@ export function createResolver(metadata, find, warn) {
     const dir = posix.dirname(source)
     const name = ref.specifier.replace(/(?!^)[?#].*$/, '')
     if (!name || isBuiltin(name) || /^(?:[a-z]+:|\/)/i.test(name)) return
-    if (relative.test(name)) return { target:file(local(dir,name)), via:'relative' }
+    if (relative.test(name)) {
+      // CommonJS can address a literal '#' directory. Don't truncate it
+      // to './' and accidentally resolve the containing package's index.
+      const spec = ref.kind === 'require' && ref.specifier.includes('/#') ? ref.specifier : name
+      const base = local(dir,spec)
+      const target = file(base,true)
+      // Preserve the explicitly named implementation. TypeScript may resolve
+      // the same statement to a sibling source file by extension substitution.
+      const sibling = target && target === base && /\.[cm]?js$/.test(base)
+        ? find(base.slice(0,-2) + 'ts', base.endsWith('.js') ? ['', 'x'] : ['']) : undefined
+      return { target, via:'relative', ...(sibling && { sibling }) }
+    }
     const config = nearest(dir)
     const { base, paths, origin } = config
     const alias = matchKey(paths,name)

@@ -70,36 +70,36 @@ function partition(files, summary, root) {
     else groups.push({ label: dir ? title(name(dir.slice(0,-1))) : 'Top level',
       reason: 'Inferred from ' + (dir || prefix || 'project root'), files: members, dir })
   }
-  // Combine related package names (e.g. compiler-core and compiler-dom).
-  if (groups.length <= limit) return groups
-  const families = countBy(groups, g => g.dir ? g.dir.replace(/([^/])-[^/]+\/$/, '$1/') : '')
-  return [...families].flatMap(([key, items]) => items.length < 2 ? items : [{
-    label: title(name(key.slice(0,-1))), files: items.flatMap(g => g.files),
-    reason: 'Shared folder prefix · ' + key.slice(0,-1),
-  }])
+  // A shared name prefix alone says nothing about the relationship
+  // between two packages. Keep their folder boundaries intact.
+  return groups
 }
 
 function level(files, summary, root) {
   let areas = partition(files, summary, root)
-  // Every drill must shrink the scope, including a whole family of packages.
-  if (areas.length === 1 && files.length > 1) areas = neighborhoods(files, summary)
-  if (areas.length > 2 * limit) {
+  // Keep the suggested entry visible even when its package is tiny.
+  const start = root && summary.entries[0]
+  const primary = start && areas.length > limit && areas.find(g => g.files.includes(start))
+  const slots = limit - (primary ? 1 : 0)
+  if (primary) areas = areas.filter(g => g !== primary)
+  if (areas.length > 2 * slots) {
     // Keep wide workspaces navigable without a long chain of "More" pages.
     areas.sort((a,b) => a.label.localeCompare(b.label))
-    const size = Math.ceil(areas.length / limit)
+    const size = Math.ceil(areas.length / slots)
     const pages = []
     for (let i = 0; i < areas.length; i += size) {
       const page = areas.slice(i, i + size)
       if (page.length === 1) pages.push(page[0])
-      else pages.push({ label: page[0].label + ' – ' + page.at(-1).label,
-        files: page.flatMap(g => g.files), reason: 'Areas grouped alphabetically' })
+      else pages.push({ label: 'Browse ' + page[0].label + ' – ' + page.at(-1).label,
+        files: page.flatMap(g => g.files), reason: 'Alphabetical list of folders and files', page:true })
     }
     areas = pages
-  } else if (areas.length > limit) {
+  } else if (areas.length > slots) {
     areas.sort((a,b) => b.files.length - a.files.length || a.label.localeCompare(b.label))
-    const rest = areas.splice(limit - 1)
-    areas.push({ label: 'More areas', files: rest.flatMap(g => g.files), reason: 'Smaller groups' })
+    const rest = areas.splice(slots - 1)
+    areas.push({ label: 'More areas', files: rest.flatMap(g => g.files), reason: 'Smaller folders and files grouped for navigation', page:true })
   }
+  if (primary) areas.unshift(primary)
   const labels = countBy(areas, g => g.label)
   return areas.map(g => labels.get(g.label).length === 1 ? g :
     { ...g, label: g.dir?.slice(0,-1) || g.files[0] })

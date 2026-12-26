@@ -391,14 +391,14 @@ export async function buildGraph(root, state, cache = {}, withFeatures = false, 
         for (const ref of analysis.refs) {
           const resolved = resolver(source,ref)
           if (!resolved) continue
-          const { target, via } = resolved
+          const { target, via, sibling } = resolved
           if (!target) {
             unresolved++
             if (missingImports.length < 100) missingImports.push({
               source, via, range: ref.range, specifier: ref.specifier.slice(0,160),
             })
           } else {
-            const edge = link(target,ref.kind,{ ...ref.range, via })
+            const edge = link(target,ref.kind,{ ...ref.range, via, ...(sibling && { sibling }) })
             if (edge) edge.typeOnly = (edge.typeOnly ?? true) && !!ref.range.typeOnly
           }
         }

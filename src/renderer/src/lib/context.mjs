@@ -59,10 +59,12 @@ export function buildBrief(graph, ids, goal = 'explain', question = '', excerpts
     const range = l.occurrences?.find(r => !r.typeOnly) || l.occurrences?.[0]
     const verb = l.typeOnly ? (l.kind === 're-export' ? 're-exports types only from' : 'imports types only from')
       : verbs[l.kind] || 'links to'
-    const detail = ' ' + verb + ' ' + l.target
+    const detail = ' ' + verb + ' ' + l.target + (range?.sibling
+      ? ' (explicit JS path, TypeScript may resolve a sibling)' : '')
     const claim = l.source + (range ? ':' + range.startLineNumber : '') + detail
-    const key = [l.source,l.target,...(range?.bindings || []).map(b => b.name)].join('/')
-    lines.push('- ' + cite(l.source,range,{kind:'link',key,claim,edgeKind:l.kind}) + detail)
+    const bindings = (range?.bindings || []).flatMap(b => [b.name,b.local,b.exported]).filter(Boolean)
+    const key = [l.source,l.target,...bindings].join('/')
+    lines.push('- ' + cite(l.source,range,{kind:'link',key,claim,edgeKind:l.kind,target:l.target,typeOnly:l.typeOnly,bindings}) + detail)
   }
   limited ||= links.length > 36
   if (links.some(l => l.typeOnly)) lines.push('Type-only links are excluded from impact and cycles.')
@@ -100,15 +102,18 @@ export function buildBrief(graph, ids, goal = 'explain', question = '', excerpts
     lines.push('', 'Scan limitations may leave some connections unresolved.')
   if (limited) lines.push('', 'Some declarations, links or source lines were omitted for privacy or length.')
   const local = sourceAnswer(question,refs)
-  const choices = grounded && goal === 'explain' && question.trim() ? local.hits.map(r => r.label) : undefined
+  const choices = grounded && goal === 'explain' && question.trim()
+    ? local.ambiguous ? [] : local.hits.map(r => r.label)
+    : undefined
   if (question.trim()) {
     lines.push('', 'Answer only this question: ' + question.trim())
-    if (local.hits.length) {
+    if (local.ambiguous) lines.push(local.caveat, 'Ask for clarification. Do not choose a candidate.')
+    else if (local.hits.length) {
       lines.push('Relevant static observations with source IDs:')
       for (const ref of local.hits) lines.push(ref.claim + ' [' + ref.label + ']')
     }
     if (!excerpts.size) lines.push('No source bodies supplied. Values, settings and runtime behavior are unknown.')
-    lines.push(choices ?
+    if (!local.ambiguous) lines.push(choices ?
       'Return a JSON array of IDs from the relevant observations that answer the question. Use "Unknown" for missing evidence. Do not guess.' :
       goal !== 'explain' ? 'Cite each fact and separate proposed actions from evidence.' :
       'Copy the matching observations exactly, one per line including its bracketed source ID. ' +

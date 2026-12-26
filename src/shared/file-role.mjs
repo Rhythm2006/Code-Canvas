@@ -1,6 +1,6 @@
 export const script = /\.(?:[cm]?[jt]sx?|py|rb|java|php|go|rs|cpp|cxx|cc|c|vue|svelte)$/i
-const testPath = /(^|\/)(?:__tests?__|__mocks__|__fixtures__|tests?|specs?|e2e|fixtures?|mocks?|cypress|[^/]+-tests?)(?:\/|$)|(^|[./_-])(test|spec)\.|(^|\/)test_/i
-const tools = /(^|\/)(?:scripts?|tools?|bin|benchmarks?|bench|examples?|samples?|demos?|sandbox|playground|[^/]+-(?:playground|debug|explorer)|\.github|\.husky|\.vscode|\.storybook)(\/|$)|\.stories\./i
+const testPath = /(^|\/)(?:__tests?__|__mocks__|__fixtures__|tests?|specs?|e2e|fixtures?|mocks?|cypress|[^/]+-tests?)(?:\/|$)|(^|[./_-])(test|spec)\.|(^|\/)test[-_]/i
+const tools = /(^|\/)(?:scripts?|tools?|bin|benchmarks?|bench|examples?|samples?|demos?|sandbox|playgrounds?|\.changeset|\.eslint|[^/]+-(?:playground|debug|explorer)|\.github|\.husky|\.vscode|\.storybook)(\/|$)|\.stories\./i
 const config = /(^|\/)(?:[^/]*\.(?:config|conf)\.|\.\w+rc|gulpfile\.|gruntfile\.|vitest\.workspace\.)/i
 const docs = /(^|\/)(docs?|documentation|changelogs)\/|\.(md|mdx|markdown|txt)$/i
 

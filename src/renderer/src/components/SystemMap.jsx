@@ -51,12 +51,12 @@ export default function SystemMap({ graph, state, setState, inspect, selectFile,
     else if (crumbs.length) navigate(path.slice(0,-1))
   }
   function insight(area) {
-    if (!area) return null
-    const targets = area.outgoing.map(l => labels.get(l.target))
+    if (!area || area.page) return null
+    const targets = area.outgoing.filter(l => !groups.get(l.target)?.page).map(l => labels.get(l.target))
     if (!targets.length) return null
     const list = targets.length <= 3 ? new Intl.ListFormat('en').format(targets) :
       targets.slice(0,2).join(', ') + ' and ' + (targets.length - 2) + ' other areas'
-    return <p className="system-insight">{area.label} depends on {list}.</p>
+    return <p className="system-insight">{area.leaf ? area.label : 'Files in ' + area.label} {area.leaf ? 'depends' : 'depend'} on {list}.</p>
   }
   function file(id) {
     const incoming = importance.get(id)
@@ -124,6 +124,7 @@ export default function SystemMap({ graph, state, setState, inspect, selectFile,
         {!group.leaf && <><h4>Files · by source importers</h4>
           <GraphList key={group.id} items={[...group.files].sort((a,b) => (importance.get(b) || 0) - (importance.get(a) || 0))}>{file}</GraphList></>}
       </> : <>
+        {graph.limited && <p>Partial scan. Some folders and connections may be missing.</p>}
         <p>{count(owner.size)} · {data.dependencies} dependencies within this view</p>
         {insight(groups.get(first))}
         {!!visibleStarts.length && <section><h4>Where to start</h4>

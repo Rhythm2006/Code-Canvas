@@ -321,12 +321,13 @@ test('nested workspace scope stays local and hash-prefixed path mappings resolve
 test('relative folder imports use package main before index without escaping or looping', async t => {
   const root = await project(t, {
     'package.json':'{"main":"lib/app.js"}', 'index.js':'', 'lib/app.js':'',
-    'test/open.cjs':"require('../'); require('../nested'); require('../loop')",
+    'test/open.cjs':"require('../'); require('../nested'); require('../loop'); require('../escape')",
     'nested/package.json':'{"main":"../lib/app.js"}', 'nested/index.js':'',
+    'escape/package.json':'{"main":"../../lib/app.js"}', 'escape/index.js':'',
     'loop/package.json':'{"main":"."}',
   })
   const g = await scan(root)
-  assert.deepEqual(g.links.map(l => l.target).sort(),['lib/app.js','nested/index.js'])
+  assert.deepEqual(g.links.map(l => l.target).sort(),['escape/index.js','lib/app.js'])
   assert.equal(g.unresolved,1)
 })
 
@@ -456,4 +457,19 @@ test('warm metadata checks include late same-size edits, renames and project cha
   const switched = await buildGraph(other, state, cache)
   assert.equal(switched.links[0].target, 'file2.ts')
   assert.equal(switched.stats.cacheHits, 0)
+})
+
+test('relative imports follow indexed sibling main and preserve literal CommonJS hash directories', async t => {
+  const root = await project(t, {
+    'open.cjs': "require('./#/index.cjs'); require('./#/missing.cjs'); require('./folder')",
+    'index.js':'', '#/index.cjs':'', 'folder/package.json':'{"main":"../util.js"}', 'util.js':'',
+    'page.ts': "import './util.js?raw'; import './util.js#section'; import './only.js'",
+    'util.ts':'', 'only.ts':'',
+  })
+  const g = await scan(root)
+  assert.deepEqual(g.links.filter(l => l.source === 'open.cjs').map(l => l.target).sort(),['#/index.cjs','util.js'])
+  assert.equal(g.unresolved,1)
+  const script = g.links.find(l => l.source === 'page.ts' && l.target === 'util.js')
+  assert.deepEqual(script.occurrences.map(r => r.sibling),['util.ts','util.ts'])
+  assert.equal(g.links.find(l => l.target === 'only.ts').occurrences[0].sibling,undefined)
 })

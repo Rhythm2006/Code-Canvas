@@ -22,9 +22,9 @@ function compare(root, graph) {
   const actual = new Map()
   for (const link of graph.links) for (const range of link.occurrences || []) {
     const key = [link.source,range.startLineNumber,range.startColumn].join(':')
-    actual.set(key,link.target)
+    actual.set(key,{found:link.target,sibling:range.sibling})
   }
-  let declarations=0, expected=0, matched=0, wrong=0, unresolved=0
+  let declarations=0, expected=0, matched=0, wrong=0, explicitJs=0, unresolved=0
   const examples = []
   for (const file of paths) {
     if (!isScript(file) || /\.d\.[cm]?ts$/i.test(file)) continue
@@ -46,11 +46,12 @@ function compare(root, graph) {
         else if (target!==file && isScript(target) && paths.has(target)) {
           const loc = ast.getLineAndCharacterOfPosition(node.getStart(ast))
           const key = [file,loc.line+1,loc.character+1].join(':')
-          const found = actual.get(key)
+          const {found,sibling} = actual.get(key) || {}
           expected++
           if (found===target) matched++
           else {
             if (found) wrong++
+            if (found && sibling === target) explicitJs++
             if (examples.length<4) examples.push({key,target,found})
           }
         }
@@ -59,7 +60,7 @@ function compare(root, graph) {
     }
     visit(ast)
   }
-  return { declarations,expected,matched,wrong,unresolved,examples }
+  return { declarations,expected,matched,wrong,explicitJs,unresolved,examples }
 }
 
 if (!process.argv[2]) throw new Error('Pass one or more local project directories')

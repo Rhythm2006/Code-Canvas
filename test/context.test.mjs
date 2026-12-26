@@ -247,3 +247,36 @@ test('context membership checks include late pages and reject missing or duplica
   nodes.pop()
   assert.throws(() => buildBrief(project, selected), /eligible project files/)
 })
+
+test('duplicate names require clarification and never become grounded model choices', () => {
+  const paths = ['web/options.ts','worker/options.ts']
+  const symbols = Object.fromEntries(paths.map(id => [id,[{name:'launch',kind:'function',range}]]))
+  const excerpts = new Map(paths.map((id,i) => [id,indexSource(id,'const timeout = '+(i+1))]))
+  const ask = q => buildBrief({nodes:paths.map(id => ({id})),symbols,links:[]},paths,'explain',q,excerpts,true)
+  for (const q of ['Where is launch defined?', 'What is timeout?', 'What is timeout in options.ts?']) {
+    const b = ask(q)
+    assert.equal(b.local.ambiguous,true)
+    assert.deepEqual(b.local.hits.map(h => h.file),paths)
+    assert.deepEqual(b.choices,[])
+    assert.match(b.prompt,/Ask for clarification/)
+  }
+  const b = ask('What is timeout in worker/options.ts?')
+  assert.deepEqual(b.local.hits.map(h => h.claim),['timeout = 2'])
+  assert.deepEqual(b.choices,[b.local.hits[0].label])
+  assert.deepEqual(ask('Where is launch defined in web/options.ts?').local.hits.map(h => h.file),[paths[0]])
+  assert.deepEqual(ask('Where is launch defined in client/options.ts?').local.hits,[])
+})
+
+test('link evidence respects the endpoints, direction and kind of the requested relationship', () => {
+  const ask = q => buildBrief(graph,ids,'explain',q,new Map(),true)
+  for (const q of ['Does app.ts import api.ts?', 'Is api.ts imported by app.ts?', 'What does app.ts import?', 'Does app import api?', 'Does app.ts depend on api.ts?']) {
+    assert.deepEqual(ask(q).local.hits.map(h => h.claim),['app.ts:7 imports api.ts'])
+  }
+  for (const q of ['Does api.ts import app.ts?', 'Does other import api?', 'Does design.md depend on core.ts?', 'Does app.ts import core.ts?',
+    'Does app.ts import missing.ts?', 'Does app.ts import missingFeature?',
+    'Does api.ts import core.ts?', 'Does app.ts require api.ts?', 'Does app.ts import missingFeature from api.ts?']) {
+    assert.deepEqual(ask(q).choices,[],q)
+    assert.match(ask(q).local.caveat,/Unknown/,q)
+  }
+  assert.deepEqual(ask('Does api.ts re-export core.ts?').local.hits.map(h => h.file),['api.ts'])
+})
