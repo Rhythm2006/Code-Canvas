@@ -1,0 +1,33 @@
+name: Audit 50 pinned projects
+on:
+  push:
+    branches: ['feature/phase-9-4-final-qa']
+    paths:
+      - '.github/workflows/project-audit.yml'
+      - 'qa/project-audit.cjs'
+      - 'qa/projects.json'
+      - 'src/**'
+      - 'scripts/benchmark-readiness.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node qa/project-audit.cjs ${{ matrix.shard }}
