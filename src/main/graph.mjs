@@ -1,7 +1,7 @@
 import { fileRole } from '../shared/file-role.mjs'
 import { projectHints } from './project-hints.mjs'
 import { readFile, readdir } from 'node:fs/promises'
-import { lstat } from 'node:fs'
+import { lstat, lstatSync } from 'node:fs'
 import { posix, join } from 'node:path'
 import { analyzeScript, isScript, revisionOf } from './script-analysis.mjs'
 import { pageSize } from '../shared/graph-page.mjs'
@@ -20,12 +20,47 @@ const maxReferences = 125000
 const detailBytes = 24 * 1024 * 1024
 const extraScriptBytes = 128 * 1024 * 1024
 
-// Keep a fixed number of native requests in flight. A slow stat no longer
-// stalls an entire batch. Do not depend on lossy filesystem notifications.
+function metadataFor(filePath, info) {
+  return {
+    filePath, file:info.isFile(), size:Number(info.size), modified:Number(info.mtimeMs),
+    ino:info.ino, mtime:info.mtimeNs, ctime:info.ctimeNs,
+    stamp:info.ino + ':' + info.size + ':' + info.mtimeNs + ':' + info.ctimeNs,
+  }
+}
+
+function unchanged(old, info) {
+  return info.isFile() && old.ino === info.ino && old.mtime === info.mtimeNs &&
+    old.ctime === info.ctimeNs && old.size === Number(info.size)
+}
+
+// Only the scanner worker calls this in the app. Check every path, including
+// external edits. On a warm local tree, synchronous metadata reads avoid
+// queuing thousands of native callbacks. Fall back to parallel reads as
+// soon as a block encounters slow storage or the file list changes.
 function statFiles(root, paths, snapshot) {
+  const stats = new Array(paths.length)
+  let cursor = 0
+  if (snapshot && paths.length === snapshot.paths.length) {
+    let since = performance.now()
+    while (cursor < paths.length && paths[cursor] === snapshot.paths[cursor]) {
+      const old = snapshot.stats[cursor]
+      if (!old?.file) break
+      let info
+      try { info = lstatSync(old.filePath, {bigint:true}) }
+      catch { break }
+      stats[cursor++] = unchanged(old, info) ? old : metadataFor(old.filePath, info)
+      // Limit serial work on network volumes. A 4 ms block projects to
+      // over 150 ms for 10,000 files before discovery and parsing.
+      if (cursor % 256 === 0) {
+        const now = performance.now()
+        if (now - since > 4) break
+        since = now
+      }
+    }
+  }
+  if (cursor === paths.length) return stats
   return new Promise(resolve => {
-    const stats = new Array(paths.length)
-    let cursor = 0, remaining = paths.length
+    let remaining = paths.length - cursor
     function next() {
       if (cursor >= paths.length) return
       const index = cursor++
@@ -34,24 +69,18 @@ function statFiles(root, paths, snapshot) {
       const filePath = old?.filePath ?? join(root, id)
       lstat(filePath, { bigint: true }, (error, info) => {
         if (error) stats[index] = { error }
-        else if (old?.file && info.isFile() && old.ino === info.ino &&
-            old.mtime === info.mtimeNs && old.ctime === info.ctimeNs && old.size === Number(info.size)) {
+        else if (old?.file && unchanged(old, info)) {
           // Preserve nanosecond precision without allocating a new timestamp
           // string, normalized path and metadata record for unchanged files.
           stats[index] = old
         } else {
-          stats[index] = {
-            filePath, file:info.isFile(), size:Number(info.size), modified:Number(info.mtimeMs),
-            ino:info.ino, mtime:info.mtimeNs, ctime:info.ctimeNs,
-            stamp:info.ino + ':' + info.size + ':' + info.mtimeNs + ':' + info.ctimeNs,
-          }
+          stats[index] = metadataFor(filePath, info)
         }
         if (--remaining === 0) resolve(stats)
         else next()
       })
     }
-    if (!remaining) resolve(stats)
-    for (let i = 0; i < Math.min(64, paths.length); i++) next()
+    for (let i = 0; i < Math.min(64, remaining); i++) next()
   })
 }
 

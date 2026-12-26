@@ -437,3 +437,23 @@ test('an invalid constructor cast does not abort the scan or prevent recovery on
   assert.equal(fixed.errors,0)
   assert.deepEqual(fixed.links.map(l => l.target),['b.ts','c.ts'])
 })
+
+test('warm metadata checks include late same-size edits, renames and project changes', async t => {
+  const files = Object.fromEntries(Array.from({length:520}, (_,i) => ['file'+i+'.ts', 'export const a = 1']))
+  const root = await project(t, { ...files, 'z.ts':"import './file0'" })
+  const cache = {}, state = { links:[], positions:{} }
+  const run = () => buildGraph(root, state, cache)
+  const first = await run()
+  assert.equal((await run()).stats.reads, 0)
+  await writeFile(join(root,'z.ts'), "import './file1'")
+  const edited = await run()
+  assert.equal(edited.links[0].target, 'file1.ts')
+  assert.equal(first.links[0].target, 'file0.ts')
+  assert.equal(edited.stats.parses, 1)
+  await rename(join(root,'file1.ts'),join(root,'new.ts'))
+  assert.equal((await run()).unresolved, 1)
+  const other = await project(t, { ...files, 'z.ts':"import './file2'" })
+  const switched = await buildGraph(other, state, cache)
+  assert.equal(switched.links[0].target, 'file2.ts')
+  assert.equal(switched.stats.cacheHits, 0)
+})
