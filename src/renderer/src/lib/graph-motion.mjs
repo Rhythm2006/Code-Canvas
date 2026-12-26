@@ -12,8 +12,11 @@ export function graphMotion(svg, camera) {
   const viewport = layer.parentElement
   let rendered, dense = false
   function commitView() {
-    layer.style.transform = ''
+    // Always release the temporary compositor transform, even for a
+    // reciprocal zoom that ends at the original camera coordinates.
+    if (layer.style.transform) layer.style.transform = ''
     const { x, y, k } = view
+    if (rendered && rendered.x === x && rendered.y === y && rendered.k === k) return
     world.setAttribute('transform', 'translate(' + x + ' ' + y + ') scale(' + k + ')')
     rendered = view
   }

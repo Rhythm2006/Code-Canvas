@@ -151,13 +151,28 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
   const incoming = useMemo(() => selection ? graph.links.filter(l => l.target === selection) : [], [graph.links, selection])
   const outgoing = useMemo(() => selection ? graph.links.filter(l => l.source === selection) : [], [graph.links, selection])
   const targets = useMemo(() => {
-    if (!selection) return []
+    if (!selection) return { items:[], count:0 }
     const existing = new Set(outgoing.filter(l => l.kind === 'manual').map(l => l.target))
     const term = targetFilter.trim().toLowerCase()
-    const matches = graph.nodes.filter(n => n.id !== selection && !existing.has(n.id) && n.id.toLowerCase().includes(term))
-    const exact = matches.findIndex(n => n.id.toLowerCase() === term)
-    if (exact > 0) matches.unshift(...matches.splice(exact, 1))
-    return matches
+    // An empty filter is the common case on selection. Avoid copying and
+    // lowercasing the project index just to populate a 100-option menu.
+    const items = []
+    let count = 0, exact
+    for (const node of graph.nodes) {
+      if (node.id === selection || existing.has(node.id)) continue
+      if (term) {
+        const path = node.id.toLowerCase()
+        if (!path.includes(term)) continue
+        if (!exact && path === term) exact = node
+      }
+      count++
+      if (items.length < 100 && node !== exact) items.push(node)
+    }
+    if (exact) {
+      if (items.length === 100) items.pop()
+      items.unshift(exact)
+    }
+    return { items, count }
   }, [selection, outgoing, graph.nodes, targetFilter])
   const impactFor = useMemo(() => indexImpact(graph.links), [graph.links])
   const analysis = useMemo(() => selection && impactFor(selection), [selection, impactFor])
@@ -452,12 +467,12 @@ export default function ProjectGraph({ root, version, onRefresh, onOpen, viewRef
           {graph.nodes.length > 100 && <>
             <input className="graph-target-filter" aria-label="Filter connection targets" placeholder="Find a path…"
               value={targetFilter} onChange={e => { setTargetFilter(e.target.value); setTarget('') }} />
-            {targets.length > 100 && <p>Showing 100 of {targets.length} matches. Type a path to narrow the list.</p>}
+            {targets.count > 100 && <p>Showing 100 of {targets.count} matches. Type a path to narrow the list.</p>}
           </>}
           <div className="graph-actions">
             <select aria-label="Link to file" value={target} onChange={e => setTarget(e.target.value)}>
               <option value="">Choose file…</option>
-              {targets.slice(0, 100)
+              {targets.items
                 .map(n => <option key={n.id} value={n.id}>{n.id}</option>)}
             </select>
             <button disabled={!target} onClick={() => edit({ type: 'link', source: selection, target })}>Link</button>
