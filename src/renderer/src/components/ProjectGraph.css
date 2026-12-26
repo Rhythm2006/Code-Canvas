@@ -311,8 +311,21 @@
   fill-opacity: .15;
   stroke-opacity: .15;
 }
-.file-view .graph-map[data-dense] .has-focus [data-node]:not(.is-near, .is-center, [data-route], :focus-visible) text {
-  stroke: none;
+/* Reserve text outlines for the active neighborhood on dense file maps. */
+.file-view .graph-map[data-dense] [data-node]:not(.is-near, .is-center, [data-route], :focus-visible) text { stroke: none; }
+.graph-file-lines { display: none; }
+.file-view .graph-map[data-dense]:not([data-arrows], [data-impact]) {
+  .graph-file-lines {
+    display: inline;
+    vector-effect: non-scaling-stroke;
+    stroke: #85838f;
+    stroke-width: var(--line-weight, 1);
+    opacity: .32;
+  }
+  .has-focus .graph-file-lines { opacity: .065; }
+  .graph-edge:not([data-kind=manual], [data-type-only], .is-near, :hover, :focus-visible, [aria-pressed=true], [data-traced]) .edge-line {
+    display: none;
+  }
 }
 .graph-map[data-dense] [data-node]:not(.has-label, .is-center, [data-route], :focus-visible) text { display: none; }
 

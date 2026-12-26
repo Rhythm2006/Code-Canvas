@@ -85,9 +85,31 @@ async function benchmark(count, rounds) {
     const box = await page.locator('.graph-viewport').boundingBox()
     await page.mouse.move(box.x + 12, box.y + 12)
     await page.mouse.down()
-    await page.mouse.move(box.x + 52, box.y + 32,{steps:8})
+    await page.evaluate(() => {
+      const world = document.querySelector('.graph-world')
+      const times = [], offsets = new Set()
+      let id
+      function sample(now) {
+        times.push(now)
+        offsets.add(world.getScreenCTM().e)
+        id = requestAnimationFrame(sample)
+      }
+      id = requestAnimationFrame(sample)
+      window.endPanProbe = () => {
+        cancelAnimationFrame(id)
+        return { frames:times.length, offsets:offsets.size,
+          fps:times.length > 1 ? Math.round(1000*(times.length - 1)/(times.at(-1)-times[0])) : null }
+      }
+    })
+    for (let step=1; step<=40; step++) {
+      await page.mouse.move(box.x + 12 + step, box.y + 12 + step / 2)
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
+    }
     await page.mouse.up()
     await settled()
+    const pan = await page.evaluate(() => window.endPanProbe())
+    assert.ok(pan.offsets > 5, 'drag must move the actual map across multiple frames')
+    console.log('Pan probe',JSON.stringify({count,...pan}))
     const afterPan = await cameraPose()
     assert.ok(Math.abs(afterPan[1]-afterZoom[1]-40)<1 && Math.abs(afterPan[2]-afterZoom[2]-20)<1, 'pan drift')
     assert.equal(await page.locator('.graph-camera').evaluate(el => el.style.transform),'')
@@ -194,6 +216,34 @@ async function benchmark(count, rounds) {
       peakMiB:Math.max(...rss), finalMiB:rss.at(-1), finalHeapMiB:cycles.at(-1).heapMiB,
       fps:Math.round(1000*gaps.length/gaps.reduce((a,b) => a+b,0)), p95FrameMs:percentile(gaps,.95),
       stallsOver100ms:gaps.filter(ms => ms > 100).length, stalls, errors }))
+    // Verify the actual painted geometry against each individual target,
+    // after repeated page and Focus transitions. Arrow mode draws the
+    // individual strokes instead so every edge keeps its own marker.
+    const checkLines = async arrows => {
+      const summary = await page.locator('.graph-world').evaluate(world => {
+        const batch = world.querySelector('.graph-file-lines')
+        const edges = [...world.querySelectorAll('.graph-edge:not([data-type-only], [data-kind=manual])')]
+        const visible = el => getComputedStyle(el).display !== 'none'
+        return {
+          same:batch.getAttribute('d') === edges.map(e => e.querySelector('.edge-hit').getAttribute('d')).join(''),
+          batched:visible(batch), all:edges.length,
+          individual:edges.filter(e => visible(e.querySelector('.edge-line'))).length,
+        }
+      })
+      assert.ok(summary.all && summary.same)
+      assert.equal(summary.batched,!arrows)
+      if (arrows) assert.equal(summary.individual,summary.all)
+      else assert.ok(summary.individual < summary.all)
+    }
+    await checkLines(false)
+    await page.getByRole('button',{name:'Graph settings'}).click()
+    const arrows = page.getByLabel('Always show arrows')
+    await arrows.check()
+    await checkLines(true)
+    await arrows.uncheck()
+    await page.getByTitle('Close settings').click()
+    await checkLines(false)
+    console.log('Verified combined strokes against every hit path and arrow mode')
     // Outside the timing window, verify selection and clearing keep the
     // canvas steady. A narrow pane must still reclaim the inspector width.
     const recent = page.locator('.graph-recent')

@@ -10,7 +10,7 @@ export function graphMotion(svg, camera) {
   const world = svg.querySelector('.graph-world')
   const layer = svg.parentElement
   const viewport = layer.parentElement
-  let rendered, dense = false
+  let rendered, fileLines, dense = false
   function commitView() {
     // Always release the temporary compositor transform, even for a
     // reciprocal zoom that ends at the original camera coordinates.
@@ -112,6 +112,7 @@ export function graphMotion(svg, camera) {
       // transitions before a busy page overwhelms the compositor.
       dense = points.size + 2 * edges.length > 600
       svg.toggleAttribute('data-dense', dense)
+      fileLines = dense ? world.querySelector('.graph-file-lines') : null
       const animate = !switchSpace && !reduced.matches && !dense
       if (animate && first && !camera.current && next.frames?.length && !next.filtered) {
         motion = { start: performance.now(), duration: 850, frames: next.frames }
@@ -165,8 +166,20 @@ export function graphMotion(svg, camera) {
     }
     for (const e of changed) {
       const d = edgePath(e.a, e.b, e.offset)
+      e.path = d
       if (!retained || e.hit.getAttribute('d') !== d) e.hit.setAttribute('d', d)
       if (!retained || e.line.getAttribute('d') !== d) e.line.setAttribute('d', d)
+    }
+    // Draw the ordinary strokes in one pass, retaining the individual hit
+    // paths and keyboard controls. Each subpath starts with an absolute M.
+    // During a drag, unchanged edges keep their last computed geometry.
+    if (fileLines) {
+      let path = ''
+      for (let i = 0; i < edges.length; i++) {
+        const link = model.links[i]
+        if (link.kind !== 'manual' && !link.typeOnly) path += edges[i].path
+      }
+      if (fileLines.getAttribute('d') !== path) fileLines.setAttribute('d', path)
     }
   }
 

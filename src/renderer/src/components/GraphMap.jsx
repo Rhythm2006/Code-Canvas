@@ -107,6 +107,7 @@ function Marks({ model: props, motion }) {
   const inspectRef = useRef(props.onInspect)
   useLayoutEffect(() => { inspectRef.current = props.onInspect }, [props.onInspect])
   return <>
+    {props.allNodes && <path className="graph-file-lines" fill="none" pointerEvents="none" aria-hidden="true" />}
     <Connections captions={props.captions} links={props.links} inspected={props.inspected} route={route} inspectRef={inspectRef} />
     {nodes.map(node => {
       const { id } = node

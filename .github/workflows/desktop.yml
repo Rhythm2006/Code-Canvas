@@ -111,4 +111,4 @@ jobs:
           path: fixtures/vite
           persist-credentials: false
       - name: Repeat project switches, context previews and refreshes
-        run: npm run benchmark:session -- fixtures/vitest fixtures/vite 24 3000
+        run: npm run benchmark:session -- fixtures/vitest fixtures/vite 45 3000
