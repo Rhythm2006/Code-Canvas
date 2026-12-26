@@ -1,6 +1,42 @@
 # Code Canvas release checklist
 
-The current review branch is [feature/phase-9-1-performance](https://github.com/Rhythm2006/Code-Canvas/tree/feature/phase-9-1-performance). Keep the beta private until review and approval. The target date for a public beta is 29 December 2026. The stable download remains on 1.0.0.
+The current review branch is [feature/phase-9-2-accuracy](https://github.com/Rhythm2006/Code-Canvas/tree/feature/phase-9-2-accuracy). Keep the beta private until review and approval. The target date for a public beta is 29 December 2026. The stable download remains on 1.0.0.
+
+## Phase 9.2 · Architecture and answer accuracy
+
+[Review build 9f601bd](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51963820160) · [Changes from the previous checkpoint](https://github.com/Rhythm2006/Code-Canvas/compare/e3eb39e...9f601bd)
+
+[Mac Apple silicon](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51963820160/artifacts/17917324059) · [Windows x64](https://github.com/Rhythm2006/Code-Canvas/actions/runs/51963820160/artifacts/17917413813)
+
+Both hosted runners passed unit tests and installed-app checks. The archives include checksums. GitHub may require sign-in. These checks install the app on hosted runners. Browser download warnings and upgrades still need separate review. The Phase 9.1 native memory and frame-rate runs were outside this workflow's scope.
+
+### What changed
+
+- SvelteKit now starts at `packages/kit/src/exports/index.js`, the public entry named by its manifest. Lit starts at `packages/lit/src/index.ts`. Lit's manifest points to an unindexed build output, so the interface labels the source file as a suggestion.
+- The system map keeps sibling package folders distinct, even when their names share a prefix. A small package containing the suggested start remains visible. Alphabetical pages and **More areas** serve as navigation. Inspect an arrow to check the actual dependencies.
+- For duplicate definitions and settings, **Source answer** shows possible matches with source lines. Add the project-relative file path to disambiguate. Until then the default evidence mode withholds model choices. Direct import questions now check the named endpoints and direction.
+
+### Relative references
+
+The full local scan covered [24 pinned checkouts](docs/phase-9-readiness.md#1-unfamiliar-projects), 19,248 files and 20,764 links. All repeated scans returned identical links and symbols with zero reparses. With support files shown, every indexed path and static dependency was accounted for. This checks coverage of the map. Judging whether each folder represents a meaningful subsystem still takes project knowledge.
+
+| Project | Before | After | Finding |
+| --- | ---: | ---: | --- |
+| Vite | 1,884 / 1,887 | 1,886 / 1,887 | Fixed a literal `#` directory in a CommonJS path and a folder whose `main` names a sibling inside the project. |
+| Vitest | 2,699 / 2,701 | 2,699 / 2,701 | Both tests import the existing `bundle.js` to check transpiled code. |
+| All 24 | — | 17,160 / 17,164 | Three JavaScript versus TypeScript alternatives and one skipped file. |
+
+The three alternatives count as differences. Vite explicitly imports `syntax-error.js` beside a `syntax-error.ts` fixture. Vitest imports `bundle.js` beside `bundle.ts` in two tests. The inspector flags the TypeScript sibling while retaining the named JavaScript path. The benchmark reports these cases under both `wrong` and its subset `explicitJs`. Tailwind CSS's `integrations/vite/virtual-modules.test.ts` contains a NUL byte and remains excluded by the binary-file check.
+
+We compared the importer, statement line, column and target for resolvable relative JS/TS imports, re-exports and direct require calls. TypeScript returned 386 declaration targets and could not resolve 557 references. Both counts stay outside the denominator. This comparison excludes aliases, external packages and dynamic imports. Flask and Gin supplied no eligible references. The scanner reported five errors and three skipped files across the sample. These results cannot establish a general accuracy rate or prove runtime behavior.
+
+### Verification
+
+- Run `npm test`, then `npm run build` and `npm run test:desktop`. The 97 unit tests and the headless Linux desktop run passed, including the forward and reversed re-export questions.
+- Run `node scripts/benchmark-accuracy.mjs <checkouts>` with the clean pinned `kit`, `lit`, `vite`, `vitest` and `preact` folders under one directory. All 21 questions passed, covering eight direct answers, three requests for clarification and ten unknowns. The checks verify file paths, line numbers, citations and availability of evidence for the model.
+- On [Axios and Vue](docs/graph-benchmark.md), the architecture and feature checks passed and all 1,304 scoped references matched. The separate context suite found all 46 expected observations and abstained on all 12 unknowns. These 79 combined questions exercise offline answers. Free-form model output and real user comprehension remain unmeasured here.
+- Run `node scripts/benchmark-readiness.mjs <folder> ...` to repeat the cross-project comparison. Use the full pinned sample to compare the totals. The earlier 1,000-file scans used a smaller index.
+- The synthetic 50,001-file cycle passed all five stages of `node scripts/benchmark-progressive.mjs`. The final expansion resolved the last missing link and detected the complete cycle.
 
 ## Phase 9.1 · Large projects and desktop performance
 
@@ -128,7 +164,7 @@ The five steps took 10,156 ms in total, excluding fixture creation and rendering
 
 On VS Code, eligible matches rose from 12,144 to 90,356. The latest cold scan took 17,713 ms and the repeat scan took 859 ms. An [earlier audit](https://github.com/Rhythm2006/Code-Canvas/actions/runs/50599729642) took 11,455 ms cold and 599 ms on repeat. The variation crosses the 15-second goal. The 24 MiB detail budget remains in place. A separate allowance of up to 128 MiB for JavaScript and TypeScript preserves import locations. **VS Code still has a partial map.** The comparator reports 2,914 unresolved relative references there, outside the denominator. These are scanner measurements on hosted Linux, excluding the desktop UI.
 
-The check covers literal relative JavaScript and TypeScript imports, re-exports and direct require calls with resolvable implementation files in the index. It excludes declarations, external packages, aliases and dynamic imports. Across the other six projects, 12,964 of 12,969 eligible locations matched. Two Vite locations were missing. One Vite and two Vitest locations pointed to a JavaScript file where TypeScript chose a TypeScript sibling. Investigate runtime intent before changing the resolver. Matching the included locations does not establish architectural or AI accuracy.
+The check covers literal relative JavaScript and TypeScript imports, re-exports and direct require calls with resolvable implementation files in the index. It excludes declarations, external packages, aliases and dynamic imports. Across the other six projects, 12,964 of 12,969 eligible locations matched. Two Vite locations were missing. One Vite and two Vitest locations pointed to a JavaScript file where TypeScript chose a TypeScript sibling. See the Phase 9.2 review above for the resolution of these five cases. Matching the included locations does not establish architectural or AI accuracy.
 
 ### Earlier desktop checks
 
@@ -183,9 +219,9 @@ The installed-app smoke test and the stress run are separate. The stress run use
 5. After building, run `npm run benchmark:session -- /path/to/linux-6.12 /path/to/vite 45` on trusted local copies. Use `npm run benchmark:session -- /path/to/TypeScript /path/to/vite 1 40000` to repeat the parser check. Both projects need at least 12 eligible context files. The benchmark uses a temporary app profile and logs samples as JSON. It never submits a prompt.
 6. To reproduce the native memory test, build the app and run `npm run benchmark:session -- /path/to/vitest /path/to/vite 45 3000`. The [desktop workflow](.github/workflows/desktop.yml) pins the two source revisions. The first project must have at least 3,000 listed paths. Heap samples use the debugger protocol without forcing garbage collection.
 
-## Remaining review sequence
+## Review sequence
 
-- [ ] **9.2 · Accuracy.** Investigate the five Vite and Vitest differences, entry suggestions in Kit and Lit, misleading architecture groupings and ambiguous AI questions. Verify evidence and explicit uncertainty on unfamiliar code.
+- [x] **9.2 · Accuracy.** Reviewed the five Vite and Vitest differences, corrected Kit and Lit suggestions, separated package folders and verified ambiguous questions on unfamiliar code. See the limits above.
 - [ ] **9.3 · Stability and usability.** Test first-time navigation, recovery after forced termination, failed saves, long sessions and stable-to-beta upgrades using backed-up data.
 - [ ] **9.4 · Final QA.** Expand the independent sample to 50 projects. Count repeat scans once. Check installer identity, clean browser downloads on both platforms, checksums, upgrades and regression results on the chosen candidate.
 - [ ] **10 · Launch materials.** Document each feature with a reproducible use case, include a student walkthrough and record the demo after validating the workflows.
