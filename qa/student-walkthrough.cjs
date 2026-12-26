@@ -1,0 +1,82 @@
+// Run after npm run build. Only the disposable copy receives tasks and settings.
+const { _electron } = require('playwright-core')
+const assert = require('node:assert/strict')
+const { cp, mkdtemp, readFile, rm, writeFile } = require('node:fs/promises')
+const { join } = require('node:path')
+const { tmpdir } = require('node:os')
+
+async function walk() {
+  const profile = await mkdtemp(join(tmpdir(),'canvas-student-'))
+  const project = join(profile,'CampusCafe')
+  let app
+  try {
+    await cp(join(__dirname,'../examples/CampusCafe'), project, {recursive:true})
+    await writeFile(join(profile,'settings.json'),'{}')
+    app = await _electron.launch({
+      executablePath:require('electron'),
+      args:['--user-data-dir='+profile,
+        ...(process.platform === 'linux' ? ['--ozone-platform=headless','--disable-gpu','--no-sandbox'] : []), '.'],
+    })
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(15000)
+    const button = name => page.getByRole('button',{name,exact:true})
+    await app.evaluate(({dialog},root) => {
+      dialog.showOpenDialog = async () => ({filePaths:[root]})
+    },project)
+    await page.locator('.welcome-open').click()
+    await page.locator('.project-intro').getByText('Where should I start?').click()
+    await page.getByText('System overview',{exact:true}).waitFor()
+    assert.match(await page.locator('.start-link').first().innerText(), /main\.mjs/)
+    await button('Files').click()
+    await page.getByText('8 files · 9 links').waitFor()
+    await page.locator('[data-node="orders/checkout.mjs"]').hover()
+    await button('Features').click()
+    await page.getByLabel('Find a feature').fill('checkout')
+    await page.getByLabel('Trace destination').fill('discount')
+    await page.locator('.feature-list button').filter({hasText:'discount'}).first().click()
+    const edges = page.locator('.feature-edge > button')
+    await edges.nth(1).waitFor()
+    assert.match(await edges.first().innerText(), /total\(\).*line 5/)
+    assert.match(await edges.nth(1).innerText(), /discount\(\).*line 5/)
+    await button('Add path to AI context').click()
+    const context = page.getByRole('dialog')
+    assert.equal(await context.locator('.context-file').count(),3)
+    await context.getByLabel('Question').fill('Where is discount defined?')
+    await context.getByRole('button',{name:'Source answer',exact:true}).click()
+    const citation = context.locator('.answer-fact').filter({hasText:'pricing/discount.mjs:1'})
+    await citation.waitFor()
+    await citation.click()
+    await page.locator('.tab.active').getByText('discount.mjs',{exact:true}).waitFor()
+    await page.locator('.view-lines').getByText('0.10',{exact:true}).first().waitFor()
+    await button('Graph').click()
+    await button('Files').click()
+    const search = page.getByRole('searchbox')
+    await search.fill('pricing/discount.mjs')
+    await search.press('Enter')
+    await button('Impact').click()
+    await page.getByText('2 direct · 2 indirect').waitFor()
+    await page.locator('.impact-list').getByText('main.mjs',{exact:true}).first().click()
+    assert.deepEqual(await page.locator('.impact-trace button').allTextContents(),
+      ['main.mjs','→ orders/checkout.mjs','→ pricing/total.mjs','→ pricing/discount.mjs'])
+    await button('Plan change').click()
+    await page.getByLabel('What do you want to change?').fill('Change discount')
+    await button('Build plan').click()
+    const planner = page.locator('.change-planner')
+    await planner.getByText(/tests\/discount.test.mjs · imports discount/).first().waitFor()
+    await button('Review tasks · 4').click()
+    const first = 'Check the 15% student rate'
+    await planner.getByLabel('Step 1 title').fill(first)
+    await button('Add 4 tasks to board').click()
+    await button('View saved tasks →').click()
+    await page.locator('.plan-grid').getByText(first,{exact:true}).first().waitFor()
+    const {tasks} = JSON.parse(await readFile(join(project,'.sketch/workspace.json'),'utf8'))
+    assert.equal(tasks.length,4)
+    assert.equal(tasks[0].title,first)
+    assert.deepEqual(tasks.map(task => task.requires),[[],...[0,1,2].map(i => [tasks[i].id])])
+    console.log('CampusCafe passed. Entry, file map, call path, local citation, impact and saved tasks verified.')
+  } finally {
+    await app?.close()
+    await rm(profile,{recursive:true,force:true,maxRetries:3})
+  }
+}
+walk().catch(error => { console.error(error); process.exitCode=1 })
