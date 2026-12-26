@@ -135,10 +135,14 @@ async function recovery(executable, stable) {
     }
     assert.ok(staged,'Save did not reach the rename boundary')
     assert.equal(await readFile(staged,'utf8'),'// interrupted edit')
+    // On Windows Playwright launches through cmd.exe. Killing only that
+    // wrapper leaves Electron running with the profile lock still held.
+    const mainPid = await app.evaluate(() => process.pid)
     const child = app.process()
-    const exited = once(child,'exit')
-    child.kill('SIGKILL')
+    const exited = once(child,'exit',{signal:AbortSignal.timeout(20000)})
+    process.kill(mainPid,'SIGKILL')
     await exited
+    console.log('Terminated the test Electron process at the save boundary.')
     app = null
     assert.equal(await readFile(entry,'utf8'),'// last committed edit')
     await launch()
