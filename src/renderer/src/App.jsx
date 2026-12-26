@@ -7,7 +7,7 @@ import DrawCanvas, { CANVAS_STROKE } from './components/DrawCanvas'
 import Terminal from './components/Terminal'
 import Dialog from './components/Dialog'
 import Welcome from './components/Welcome'
-import { exportToBlob, exportToSvg, restore, serializeAsJSON } from '@excalidraw/excalidraw'
+import { exportToBlob, exportToSvg, hashElementsVersion, restore, serializeAsJSON } from '@excalidraw/excalidraw'
 import './App.css'
 
 const SIDECAR = '/.sketch/drawings.json'
@@ -45,14 +45,19 @@ export default function App() {
   const monacoRef = useRef(null)
   const drawingsRef = useRef({}) // { [filePath]: serialized Excalidraw scene }
   const prevPathRef = useRef(null)
+  const sceneVersion = useRef(null)
   const latestSceneRef = useRef(null) // scene as last reported by Excalidraw
   const suppressCanvasUntilRef = useRef(0) // ignore programmatic onChange until this time
   const rootRef = useRef(null)
   const activePathRef = useRef(null)
   const saveTimerRef = useRef(null)
   const pendingDrawing = useRef(false)
+  const drawingBaseline = useRef(null)
+  const sessionTimer = useRef(null)
+  const [sessionFailed,setSessionFailed] = useState(false)
   const drawingLocked = useRef(true)
-  const warnDrawings = () => showError('Drawings unavailable',
+  const drawingConflict = useRef(null)
+  const warnDrawings = () => showError('Drawings unavailable', drawingConflict.current ||
     'Code Canvas could not read .sketch/drawings.json. Drawing is disabled to protect the original. Restore the file from a backup and reopen the folder. You can still edit code.')
   const drawingWrite = useRef(Promise.resolve())
   const fileWrite = useRef(Promise.resolve())
@@ -116,12 +121,25 @@ export default function App() {
     const path = rootRef.current + SIDECAR
     const snapshot = JSON.stringify(drawingsRef.current)
     pendingDrawing.current = false
-    const write = drawingWrite.current.catch(() => {}).then(() => window.api.writeFile(path, snapshot))
+    const write = drawingWrite.current.catch(() => {}).then(async () => {
+      const result = await window.api.writeFile(path, snapshot, drawingBaseline.current)
+      if (result?.copy) {
+        drawingLocked.current = true
+        setMode('code')
+        drawingConflict.current = 'Drawings changed on disk. The original was preserved. Your version is in .sketch/' +
+          result.copy + '. Reopen the project to resume drawing.'
+        throw new Error(drawingConflict.current)
+      }
+      drawingBaseline.current = snapshot
+    })
     drawingWrite.current = write
     try {
       await write
     } catch (err) {
-      if (drawingWrite.current === write) pendingDrawing.current = true
+      if (drawingWrite.current === write) {
+        if (drawingLocked.current) drawingWrite.current = Promise.resolve()
+        else pendingDrawing.current = true
+      }
       throw err
     }
   }
@@ -146,9 +164,16 @@ export default function App() {
     // reliably ignores them.
     if (switching.current || performance.now() < suppressCanvasUntilRef.current) return
     const path = activePathRef.current
-    if (!path) return
+    if (!path || drawingLocked.current) return
+    // Tool selection and focus also trigger onChange. Writing an unchanged
+    // scene here could report a conflict before the first actual stroke.
+    const version = hashElementsVersion(elements)
+    const visible = elements.some(el => !el.isDeleted)
+    if (sceneVersion.current === version ||
+        (!visible && !latestSceneRef.current && !sceneHasElements(drawingsRef.current[path]))) return
+    sceneVersion.current = version
     latestSceneRef.current = { path, elements, appState, files }
-    updateDrawingPath(path, elements.some((el) => !el.isDeleted))
+    updateDrawingPath(path, visible)
     scheduleSaveDrawings()
   }
 
@@ -167,9 +192,12 @@ export default function App() {
     setRecents((prev) => [res.root, ...prev.filter((p) => p !== res.root)].slice(0, 8))
     drawingsRef.current = {}
     drawingLocked.current = true
+    drawingBaseline.current = null
+    drawingConflict.current = null
     try {
       if (await window.api.exists(res.root + SIDECAR)) {
-        const scenes = JSON.parse(await window.api.readFile(res.root + SIDECAR))
+        drawingBaseline.current = await window.api.readFile(res.root + SIDECAR)
+        const scenes = JSON.parse(drawingBaseline.current)
         if (!scenes || typeof scenes !== 'object' || Array.isArray(scenes)) throw new Error('Invalid drawings')
         drawingsRef.current = scenes
       }
@@ -293,23 +321,25 @@ export default function App() {
   }, [])
 
   // --- session persist ------------------------------------------------------
-  const openPathsKey = files.map((f) => f.path).join('|')
-  const recentsKey = recents.join('|')
+  const openPathsKey = JSON.stringify(files.map(f => f.path))
+  const persistSession = async () => {
+    clearTimeout(sessionTimer.current)
+    if (!sessionReady) return
+    try {
+      await window.api.setSettings({
+        lastRoot:root, openFiles:JSON.parse(openPathsKey), activePath,
+        mode, outputHeight, recentProjects:recents,
+      })
+      setSessionFailed(false)
+    } catch {
+      setSessionFailed(true)
+    }
+  }
   useEffect(() => {
     if (!sessionReady) return
-    const t = setTimeout(() => {
-      window.api.setSettings({
-        lastRoot: root,
-        openFiles: openPathsKey ? openPathsKey.split('|') : [],
-        activePath,
-        mode,
-        outputHeight,
-        recentProjects: recents,
-      })
-    }, 500)
-    return () => clearTimeout(t)
-  }, [sessionReady, root, openPathsKey, activePath, mode, outputHeight, recentsKey])
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    sessionTimer.current = setTimeout(persistSession,500)
+    return () => clearTimeout(sessionTimer.current)
+  }, [sessionReady, root, openPathsKey, activePath, mode, outputHeight, recents])
 
   // --- files ----------------------------------------------------------------
   const addTab = (path, name, content) => {
@@ -389,6 +419,7 @@ export default function App() {
       }
       await fileWrite.current
       await flushDrawings()
+      await persistSession()
       return true
     } catch (err) {
       showError('Could not close Code Canvas',err)
@@ -417,7 +448,7 @@ export default function App() {
     // file's strokes first (captureScene still drops our own scene if the file
     // genuinely has no strokes left).
     captureScene(path)
-    scheduleSaveDrawings()
+    if (pendingDrawing.current) scheduleSaveDrawings()
     updateDrawingPath(path, sceneHasElements(drawingsRef.current[path]))
   }
 
@@ -695,6 +726,7 @@ export default function App() {
           api.history.clear()
         }
         latestSceneRef.current = null
+        sceneVersion.current = hashElementsVersion([])
         delete drawingsRef.current[activePath]
         updateDrawingPath(activePath, false)
         scheduleSaveDrawings()
@@ -857,6 +889,8 @@ export default function App() {
         restored = null
       }
     }
+    latestSceneRef.current = null
+    sceneVersion.current = hashElementsVersion(restored?.elements ?? [])
     api.updateScene({
       elements: restored?.elements ?? [],
       appState: {
@@ -902,6 +936,7 @@ export default function App() {
       <header className="toolbar" inert={busy}>
         <span className="brand">Code Canvas</span>
         <button onClick={openFolder}>Open Folder</button>
+        {sessionFailed && <span role="alert"><button onClick={persistSession}>Session settings unsaved · Retry</button></span>}
         {projectName && <span className="project-name">{projectName}</span>}
 
         <div

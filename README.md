@@ -130,7 +130,7 @@ Run the commands in PowerShell on Windows or Terminal on macOS. The pinned versi
 | `npm run benchmark:desktop` | After building, measure idle and zoom frame rates, run 10 search and focus cycles on 1,000 files and 100 cycles on 10,001 files, then expand the index in Electron |
 | `npm run benchmark:session -- <large-folder> <second-folder> [rounds] [minimumPaths]` | After building, alternate between two local checkouts, expand the map, preview 12 files in AI context and verify refresh and project switching. Defaults to five rounds and at least 50,000 paths in the first folder. [Results and limits](RELEASE-CHECKLIST.md#real-desktop-sessions) |
 | `node scripts/benchmark-progressive.mjs` | Verify five scans of a disposable 50,001-file import cycle, including late resolution and cache reuse |
-| `npm run test:desktop` | After building, launch Electron and exercise the graph, editor and terminal with a temporary project |
+| `npm run test:desktop` | After building, exercise navigation, the graph, editor, terminal, interrupted saves and restart with temporary projects |
 | `npm run rebuild` | Optional local rebuild of node-pty with a native compiler |
 | `npm run icon` | Regenerate `build/icon.icns` from the rendered SVG |
 | `npm run dmg:art` | Re-render the `.dmg` window artwork at 1x and 2x |
@@ -346,6 +346,14 @@ The scanner skips symlinks, common dependency and output directories, and unsupp
 3. **Run** (or `⌘↵`) to compile and execute the active file. It saves first, so you always run what you see.
 4. **Draw** — press `⇧Tab` or click **Draw** — and sketch directly over the code.
 5. **Export** a snapshot of code + sketch, or just the drawing.
+
+### Recovering a save
+
+**After a crash**, reopen the project and check the file in the editor. Code Canvas writes a replacement beside the original and flushes its contents before renaming it. If an interruption left a temporary file, look in the same Explorer folder for **Recovery copy · filename**. Open it separately, compare the text against the original and copy back only the changes you want. The copy may be incomplete. Remove it once you have checked your work, especially before sharing or committing the folder. Edits that never reached a save can still be lost.
+
+**If a save fails**, keep the tab open. Check free space and write permissions in the folder. A linked file needs a separate regular copy. If the file changed outside Code Canvas, copy your edits somewhere safe and compare them with the current file before retrying. When another tool changes the drawings file, Code Canvas keeps the external version and writes the local scene to the conflict file named in the alert. Back up both files before choosing which version to use.
+
+**Before upgrading**, quit the app and back up the project, including its hidden `.sketch` folder, and the Code Canvas user profile. Keep the original project path when restoring drawing overlays. On startup the app can fall back to `settings.backup.json` if it cannot read the latest session. The session stores the paths of open tabs. Keep your own backups of source files.
 
 ### Keyboard shortcuts
 

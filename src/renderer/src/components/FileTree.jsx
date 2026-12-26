@@ -1,3 +1,4 @@
+import { recoveryLabel } from '../../../shared/recovery.mjs'
 import { useEffect, useRef, useState } from 'react'
 
 // Large checkouts can put thousands of siblings in a single directory.
@@ -44,6 +45,7 @@ function TreeNode({ entry, onOpen, onContextMenu, onKeyDown, depth, version, dra
     }
   }, [open, version, entry.path, entry.isDir])
 
+  const recovery = !entry.isDir && recoveryLabel(entry.name)
   const activate = () => {
     if (entry.isDir) setOpen((o) => !o)
     else onOpen(entry)
@@ -67,10 +69,10 @@ function TreeNode({ entry, onOpen, onContextMenu, onKeyDown, depth, version, dra
           onContextMenu(e, entry)
         }}
         onKeyDown={(e) => onKeyDown(e, entry, open, setOpen)}
-        title={entry.path}
+        title={recovery ? 'Possible interrupted save. Check for missing text before copying edits.\n' + entry.path : entry.path}
       >
         <span className="tree-icon">{entry.isDir ? (open ? '▾' : '▸') : '·'}</span>
-        <span className="tree-name">{entry.name}</span>
+        <span className="tree-name" style={recovery ? {color:'var(--dirty)'} : undefined}>{recovery || entry.name}</span>
         {!entry.isDir && drawingPaths?.has(entry.path) && (
           <span className="tree-pencil" title="This file has a sketch">
             ✎

@@ -2,10 +2,11 @@ import { app, clipboard, BrowserWindow, Menu, ipcMain, dialog, shell } from 'ele
 import { join, dirname, extname, isAbsolute, relative, resolve, basename } from 'node:path'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile, readdir, mkdir, stat, realpath } from 'node:fs/promises'
-import { appendFileSync, readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import pty from 'node-pty'
+import { readSettings, writeSettings, saveProjectFile } from './persistence.mjs'
 import { installedModels, askLocal } from './ollama.mjs'
 import { assertPrompt } from '../shared/context.mjs'
 import { createNote } from './notes.mjs'
@@ -44,22 +45,10 @@ function migrateLegacySettings() {
   }
 }
 
-function loadSettings() {
-  try {
-    settings = JSON.parse(readFileSync(settingsPath(), 'utf8')) || {}
-  } catch {
-    settings = {}
-  }
-  return settings
-}
-
 function saveSettings(patch) {
-  settings = { ...settings, ...patch }
-  try {
-    writeFileSync(settingsPath(), JSON.stringify(settings, null, 2))
-  } catch {
-    /* ignore */
-  }
+  const next = { ...settings, ...patch }
+  writeSettings(settingsPath(),next)
+  settings = next
   return settings
 }
 
@@ -118,7 +107,8 @@ function createWindow() {
     requestClose(event,false)
     if (event.defaultPrevented) return
     if (!win.isMinimized() && !win.isFullScreen()) {
-      saveSettings({ windowBounds: win.getBounds() })
+      try { saveSettings({ windowBounds: win.getBounds() }) }
+      catch (err) { logError('settings', err) }
     }
   })
 
@@ -263,7 +253,7 @@ if (!gotLock) {
     )
 
     migrateLegacySettings()
-    loadSettings()
+    settings = readSettings(settingsPath())
     createWindow()
     buildMenu()
 
@@ -504,16 +494,7 @@ ipcMain.handle('fs:readDir', async (_e, dir) => {
 ipcMain.handle('fs:readFile', async (_e, p) => readFile(safePath(p), 'utf8'))
 
 ipcMain.handle('fs:writeFile', async (_e, { path: p, content, expected }) => {
-  const abs = safePath(p)
-  if (typeof expected === 'string') {
-    const disk = await readFile(abs, 'utf8')
-    if (disk === content) return true
-    if (disk !== expected) throw new Error('File changed on disk. Copy your edits, then reopen the file to compare versions.')
-  } else {
-    await mkdir(dirname(abs), { recursive: true })
-  }
-  await writeFile(abs, content, 'utf8')
-  return true
+  return saveProjectFile(projectRoot,safePath(p),content,expected)
 })
 
 ipcMain.handle('fs:exists', async (_e, p) => {

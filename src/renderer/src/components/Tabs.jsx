@@ -1,3 +1,5 @@
+import { recoveryLabel } from '../../../shared/recovery.mjs'
+
 export default function Tabs({
   files,
   activePath,
@@ -26,7 +28,7 @@ export default function Tabs({
             title={f.path}
           >
             <span className={`tab-dot${f.dirty ? ' on' : ''}`} />
-            <span className="tab-name">{f.name}</span>
+            <span className="tab-name">{recoveryLabel(f.name) || f.name}</span>
             <button
               className="tab-close"
               title="Close"

@@ -673,7 +673,7 @@ async function testDesktop() {
   }
 }
 
-testDesktop().catch(err => {
+testDesktop().then(() => require('./desktop-recovery.cjs')(process.argv[2])).catch(err => {
   console.error(err)
   process.exitCode = 1
 })
