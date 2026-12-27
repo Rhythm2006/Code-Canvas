@@ -1,0 +1,815 @@
+1
+00:00:01,000 --> 00:00:03,375
+You open a project for the first time.
+
+2
+00:00:03,400 --> 00:00:07,695
+There are hundreds of files, and
+someone asks you to change one number.
+
+3
+00:00:07,720 --> 00:00:09,535
+Where does that number come from?
+
+4
+00:00:09,560 --> 00:00:12,555
+And what else will
+change when you edit it?
+
+5
+00:00:12,580 --> 00:00:16,335
+We built Code Canvas so you can
+follow a feature through the code,
+
+6
+00:00:16,360 --> 00:00:20,025
+check your reasoning, and leave
+a map for the next person.
+
+7
+00:00:20,820 --> 00:00:22,235
+Here's our project.
+
+8
+00:00:22,260 --> 00:00:25,875
+A campus café sells the
+same lunch to two people.
+
+9
+00:00:25,900 --> 00:00:29,055
+One pays nine dollars, the other pays ten.
+
+10
+00:00:29,080 --> 00:00:33,415
+The café wants to raise the student
+discount to fifteen percent,
+
+11
+00:00:33,440 --> 00:00:36,555
+and keep the guest price exactly the same.
+
+12
+00:00:36,580 --> 00:00:40,995
+Let's prove which line controls
+that price before we touch it.
+
+13
+00:00:41,820 --> 00:00:44,955
+Choose Open Folder, and
+select Campus Café.
+
+14
+00:00:44,980 --> 00:00:49,215
+In the Explorer on the left,
+expand orders and pricing.
+
+15
+00:00:49,240 --> 00:00:53,175
+The menu lists a sandwich for
+seven hundred and fifty cents,
+
+16
+00:00:53,200 --> 00:00:56,215
+and a lemonade for two hundred and fifty.
+
+17
+00:00:56,240 --> 00:00:58,315
+Open main in a second tab.
+
+18
+00:00:58,340 --> 00:01:01,295
+See how both calls use the same lunch?
+
+19
+00:01:01,320 --> 00:01:03,195
+Only the customer changes.
+
+20
+00:01:03,987 --> 00:01:04,942
+Click Run.
+
+21
+00:01:04,967 --> 00:01:10,202
+Code Canvas saves the active file
+and starts it in the terminal below.
+
+22
+00:01:10,227 --> 00:01:15,622
+This example uses Node, which needs
+to be installed on your computer.
+
+23
+00:01:15,647 --> 00:01:19,082
+Only run projects you trust.
+There's our baseline.
+
+24
+00:01:19,107 --> 00:01:23,362
+Nine dollars for a student
+and ten for a guest.
+
+25
+00:01:23,387 --> 00:01:26,162
+Let's find out where that dollar went.
+
+26
+00:01:26,987 --> 00:01:29,062
+Open Graph, then Architecture.
+
+27
+00:01:29,087 --> 00:01:32,622
+The system map groups the
+saved code into areas.
+
+28
+00:01:32,647 --> 00:01:35,702
+Start with the suggested entry file, main.
+
+29
+00:01:35,727 --> 00:01:39,362
+Follow its arrow to Orders,
+and then to Pricing.
+
+30
+00:01:39,387 --> 00:01:42,162
+Select Orders to see what it uses.
+
+31
+00:01:42,187 --> 00:01:44,902
+These areas are inferred from the project,
+
+32
+00:01:44,927 --> 00:01:48,562
+so check the underlying files
+before drawing conclusions.
+
+33
+00:01:49,362 --> 00:01:51,777
+Switch to Files. Each dot is a file.
+
+34
+00:01:51,802 --> 00:01:55,837
+Hover over checkout, and watch
+everything except its neighbors fade.
+
+35
+00:01:55,862 --> 00:01:57,717
+Zoom in to read the labels.
+
+36
+00:01:57,742 --> 00:02:02,957
+Drag a file to pin it, then use Fit
+to bring the map back into view.
+
+37
+00:02:02,982 --> 00:02:04,597
+Select checkout.
+
+38
+00:02:04,622 --> 00:02:06,817
+Outgoing links point to
+files it references.
+
+39
+00:02:06,842 --> 00:02:10,837
+Backlinks show who points to
+checkout, including our lunch note.
+
+40
+00:02:11,653 --> 00:02:15,708
+Choose Focus to keep just this
+file and its immediate neighbors.
+
+41
+00:02:15,733 --> 00:02:18,228
+Which one actually calculates the price?
+
+42
+00:02:18,253 --> 00:02:20,488
+Select the connection to total.
+
+43
+00:02:20,513 --> 00:02:22,488
+The inspector shows the import.
+
+44
+00:02:22,513 --> 00:02:25,088
+Click the line to open it in the editor.
+
+45
+00:02:25,113 --> 00:02:28,448
+Line five passes the items
+and customer into total.
+
+46
+00:02:28,473 --> 00:02:30,708
+The next line formats the result.
+
+47
+00:02:30,733 --> 00:02:33,028
+Now we know which path to follow.
+
+48
+00:02:33,820 --> 00:02:36,955
+Back in Graph, open Features
+and search for checkout.
+
+49
+00:02:36,980 --> 00:02:39,595
+Pick the function in the orders folder.
+
+50
+00:02:39,620 --> 00:02:43,555
+In the list of reachable
+functions, look for discount.
+
+51
+00:02:43,580 --> 00:02:46,955
+Select it, and read the
+path from top to bottom.
+
+52
+00:02:46,980 --> 00:02:50,115
+Checkout calls total, and
+total calls discount.
+
+53
+00:02:50,140 --> 00:02:52,075
+Click the second call site.
+
+54
+00:02:52,100 --> 00:02:55,395
+Here, the discount is
+subtracted from the subtotal.
+
+55
+00:02:56,195 --> 00:02:59,910
+Return to the trace and choose
+Add path to AI context.
+
+56
+00:02:59,935 --> 00:03:02,550
+Look at the three files on the left.
+
+57
+00:03:02,575 --> 00:03:06,570
+The preview shows their names,
+connections, and line references.
+
+58
+00:03:06,595 --> 00:03:10,470
+The source bodies stay out
+unless you turn on an excerpt.
+
+59
+00:03:10,495 --> 00:03:14,430
+You can change the goal to
+review a change or plan tests.
+
+60
+00:03:14,455 --> 00:03:18,870
+Check the preview for private
+information before copying or saving it.
+
+61
+00:03:19,695 --> 00:03:22,010
+Let's ask a very specific question.
+
+62
+00:03:22,035 --> 00:03:25,750
+Where is discount defined?
+Choose Source Answer.
+
+63
+00:03:25,775 --> 00:03:29,910
+That lookup runs locally,
+without a model or an API key.
+
+64
+00:03:29,935 --> 00:03:33,250
+Click the citation to open the definition.
+
+65
+00:03:33,275 --> 00:03:36,990
+Anyone other than a student
+gets a discount of zero.
+
+66
+00:03:37,015 --> 00:03:40,110
+Students get ten percent
+of a thousand cents.
+
+67
+00:03:40,135 --> 00:03:42,070
+That's the missing dollar.
+
+68
+00:03:42,862 --> 00:03:47,517
+If you use Ollama, you can also
+ask a model on your own computer.
+
+69
+00:03:47,542 --> 00:03:49,977
+I'll select just the discount file.
+
+70
+00:03:50,002 --> 00:03:53,837
+Turn on Excerpt so we can
+check the code in the preview.
+
+71
+00:03:53,862 --> 00:03:58,337
+Ask where the discount is defined
+and choose Find Ollama models.
+
+72
+00:03:58,362 --> 00:04:00,137
+Select an installed model.
+
+73
+00:04:00,162 --> 00:04:03,757
+With evidence mode on, it
+can pick from cited facts,
+
+74
+00:04:03,782 --> 00:04:05,537
+or say it doesn't know.
+
+75
+00:04:06,362 --> 00:04:07,637
+Click Ask Ollama.
+
+76
+00:04:07,662 --> 00:04:10,077
+Read the preview before you send it.
+
+77
+00:04:10,102 --> 00:04:13,037
+This is where I'd check
+for anything private.
+
+78
+00:04:13,062 --> 00:04:15,897
+I'll send this example to the local model.
+
+79
+00:04:15,922 --> 00:04:18,917
+You can stop the request
+while it's working.
+
+80
+00:04:18,942 --> 00:04:21,597
+Check the response against the source.
+
+81
+00:04:21,622 --> 00:04:24,557
+A citation is a way to verify an answer.
+
+82
+00:04:24,582 --> 00:04:27,737
+It doesn't guarantee that the
+model picked the right one.
+
+83
+00:04:28,528 --> 00:04:30,763
+Let's see what a change could affect.
+
+84
+00:04:30,788 --> 00:04:34,783
+Search for the discount file in
+Files, select it and click Impact.
+
+85
+00:04:34,808 --> 00:04:40,283
+At one level, total and the test
+file both import the rule directly.
+
+86
+00:04:40,308 --> 00:04:42,743
+Now switch back to all
+depths. Choose main.
+
+87
+00:04:42,768 --> 00:04:46,363
+The highlighted route runs back
+through checkout and total.
+
+88
+00:04:46,388 --> 00:04:50,603
+Those are the places I'd recheck,
+even if I only edit one line.
+
+89
+00:04:51,403 --> 00:04:52,738
+Open Plan change.
+
+90
+00:04:52,763 --> 00:04:55,898
+Enter Change discount,
+and click Build plan.
+
+91
+00:04:55,923 --> 00:04:58,838
+The map separates the
+proposed starting file
+
+92
+00:04:58,863 --> 00:05:01,478
+from possible dependents and the test.
+
+93
+00:05:01,503 --> 00:05:04,458
+Select a connection to check its evidence.
+
+94
+00:05:04,483 --> 00:05:08,518
+Scroll down to the suggested
+test. Read the assertions.
+
+95
+00:05:08,543 --> 00:05:12,178
+These cover the raw discount
+and both printed receipts.
+
+96
+00:05:12,987 --> 00:05:16,442
+The plan is still a draft.
+Click Review tasks.
+
+97
+00:05:16,467 --> 00:05:20,562
+You can leave out steps or
+edit the titles before saving.
+
+98
+00:05:20,587 --> 00:05:25,122
+I'll name the first step, Check
+the fifteen percent student rate.
+
+99
+00:05:25,147 --> 00:05:29,322
+Add the four tasks to the
+board. Open the saved tasks.
+
+100
+00:05:29,347 --> 00:05:31,122
+The first card is ready.
+
+101
+00:05:31,147 --> 00:05:33,462
+The other three have prerequisites.
+
+102
+00:05:34,278 --> 00:05:35,653
+Open the task map.
+
+103
+00:05:35,678 --> 00:05:37,833
+Solid arrows point to prerequisites.
+
+104
+00:05:37,858 --> 00:05:40,393
+Dashed lines connect tasks to files.
+
+105
+00:05:40,418 --> 00:05:43,293
+Return to the board and
+mark the review done.
+
+106
+00:05:43,318 --> 00:05:45,633
+That clears the next blocker.
+
+107
+00:05:45,658 --> 00:05:48,713
+Move the code change into
+the In progress column.
+
+108
+00:05:48,738 --> 00:05:53,013
+Open the card to see the relevant
+files and the evidence we collected.
+
+109
+00:05:53,038 --> 00:05:55,353
+That context travels with the work.
+
+110
+00:05:56,153 --> 00:06:01,008
+Before editing, open the discount
+test in the Explorer and click Run.
+
+111
+00:06:01,033 --> 00:06:05,508
+All four checks pass on the
+original code. Go to the rule.
+
+112
+00:06:05,533 --> 00:06:08,428
+Change 0.10 to 0.15. Save the file.
+
+113
+00:06:08,453 --> 00:06:10,068
+Run the same test again.
+
+114
+00:06:10,093 --> 00:06:12,148
+This failure is useful.
+
+115
+00:06:12,173 --> 00:06:16,028
+The function now returns a
+hundred and fifty cents,
+
+116
+00:06:16,053 --> 00:06:18,528
+while the test still expects a hundred.
+
+117
+00:06:19,320 --> 00:06:21,715
+Our new requirement is fifteen percent.
+
+118
+00:06:21,740 --> 00:06:25,255
+Update the student discount
+to a hundred and fifty cents,
+
+119
+00:06:25,280 --> 00:06:27,835
+and the student receipt to eight fifty.
+
+120
+00:06:27,860 --> 00:06:31,695
+Leave both guest checks
+alone. Run the test again.
+
+121
+00:06:31,720 --> 00:06:33,875
+All four checks pass. Now run main.
+
+122
+00:06:33,900 --> 00:06:37,075
+Eight dollars and fifty
+cents for the student.
+
+123
+00:06:37,100 --> 00:06:38,695
+Ten dollars for the guest.
+
+124
+00:06:38,720 --> 00:06:41,295
+We've checked both sides of the change.
+
+125
+00:06:42,112 --> 00:06:45,827
+For a class presentation, open
+the rule and switch to Draw.
+
+126
+00:06:45,852 --> 00:06:48,827
+The code stays visible
+under the drawing layer.
+
+127
+00:06:48,852 --> 00:06:51,267
+I'll put a box around the new rate.
+
+128
+00:06:51,292 --> 00:06:54,727
+Switch back to Code and the
+editor takes input again.
+
+129
+00:06:54,752 --> 00:06:56,927
+Check the alignment if you scroll.
+
+130
+00:06:56,952 --> 00:07:00,167
+Choose Export to save the
+code and sketch together.
+
+131
+00:07:00,192 --> 00:07:03,407
+You can also export just
+the drawing for a slide.
+
+132
+00:07:03,432 --> 00:07:05,087
+Here's the combined image.
+
+133
+00:07:05,903 --> 00:07:08,538
+Let's leave a reason for the change.
+
+134
+00:07:08,563 --> 00:07:11,958
+In Files, expand the symbols
+in the discount file.
+
+135
+00:07:11,983 --> 00:07:14,018
+Open Connections and notes.
+
+136
+00:07:14,043 --> 00:07:17,098
+Add a symbol note called Student pricing.
+
+137
+00:07:17,123 --> 00:07:19,378
+Keep the generated link
+and write down what
+
+138
+00:07:19,403 --> 00:07:23,218
+should happen to the guest price. Save it.
+
+139
+00:07:23,243 --> 00:07:28,378
+Back in the graph, follow the link from
+the note to the exact declaration.
+
+140
+00:07:29,195 --> 00:07:31,610
+You can also add a relationship by hand.
+
+141
+00:07:31,635 --> 00:07:34,830
+Link the lunch note to
+the receipt formatter.
+
+142
+00:07:34,855 --> 00:07:37,670
+The dashed line records
+a reading suggestion.
+
+143
+00:07:37,695 --> 00:07:40,330
+It doesn't add an import to your code.
+
+144
+00:07:40,355 --> 00:07:43,010
+Remove the connection
+when you're finished.
+
+145
+00:07:43,035 --> 00:07:45,630
+The links from the source stay intact.
+
+146
+00:07:45,655 --> 00:07:48,770
+Use Export graph to share the current view
+
+147
+00:07:48,795 --> 00:07:50,970
+with someone who doesn't have the app.
+
+148
+00:07:51,778 --> 00:07:54,353
+In Architecture, open Folders and groups.
+
+149
+00:07:54,378 --> 00:07:57,033
+I'll create a group called Price checks.
+
+150
+00:07:57,058 --> 00:07:59,553
+Pick the discount file and its test.
+
+151
+00:07:59,578 --> 00:08:01,353
+Save the group and expand it.
+
+152
+00:08:01,378 --> 00:08:06,113
+They're side by side, and both are
+still in their original folders.
+
+153
+00:08:06,138 --> 00:08:07,253
+Open Layouts.
+
+154
+00:08:07,278 --> 00:08:08,793
+Save this view as Review.
+
+155
+00:08:08,818 --> 00:08:10,473
+If you collapse the group,
+
+156
+00:08:10,498 --> 00:08:13,853
+choosing the saved layout
+brings the detail back.
+
+157
+00:08:14,653 --> 00:08:18,768
+For a bigger explanation, open the
+discount file and choose File board.
+
+158
+00:08:18,793 --> 00:08:22,068
+Map related files brings in
+the rule and its neighbors.
+
+159
+00:08:22,093 --> 00:08:24,608
+The dashed connections
+come from the graph.
+
+160
+00:08:24,633 --> 00:08:28,588
+I can move the cards and add my
+own explanation on a sticky note.
+
+161
+00:08:28,613 --> 00:08:29,648
+Save the board.
+
+162
+00:08:29,673 --> 00:08:33,868
+In Overview, the drawing library gives
+you a way back to your sketches.
+
+163
+00:08:33,893 --> 00:08:36,928
+You can also start a board
+for the whole project.
+
+164
+00:08:37,737 --> 00:08:41,192
+What happens when you open a much
+larger project? Here's Vite.
+
+165
+00:08:41,217 --> 00:08:42,892
+We're only reading the files.
+
+166
+00:08:42,917 --> 00:08:45,512
+We haven't installed or run
+the project. Open Overview.
+
+167
+00:08:45,537 --> 00:08:49,952
+Look at the suggested starting files
+and the most referenced modules.
+
+168
+00:08:49,977 --> 00:08:52,952
+The counts include tests, so
+check who the importers are.
+
+169
+00:08:52,977 --> 00:08:55,872
+In Files, the graph shows
+one page at a time.
+
+170
+00:08:55,897 --> 00:08:58,452
+Use search to find a
+file across the index,
+
+171
+00:08:58,477 --> 00:09:00,212
+then Focus to isolate its neighbors.
+
+172
+00:09:01,028 --> 00:09:03,883
+Check the scan warnings
+before you draw conclusions.
+
+173
+00:09:03,908 --> 00:09:06,783
+A missing connection can mean
+the scanner skipped a file,
+
+174
+00:09:06,808 --> 00:09:08,743
+or couldn't resolve an import.
+
+175
+00:09:08,768 --> 00:09:11,923
+When the map feels too busy,
+begin with one question.
+
+176
+00:09:11,948 --> 00:09:14,143
+Find the file, inspect a connection,
+
+177
+00:09:14,168 --> 00:09:16,523
+and open the line that
+supports your answer.
+
+178
+00:09:16,548 --> 00:09:18,583
+That's why we made Code Canvas.
+
+179
+00:09:18,608 --> 00:09:21,823
+You can explain how a feature
+works, show what you changed,
+
+180
+00:09:21,848 --> 00:09:24,403
+and give the next person a place to start.
