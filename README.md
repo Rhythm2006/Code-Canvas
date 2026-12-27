@@ -10,7 +10,11 @@ Explore a folder in **Graph** to see which files depend on one another, follow b
 
 The editor includes multi-file projects with a file tree, a genuine shell in the output panel that accepts program input, and a runner that compiles and executes **many languages** using the toolchains already installed on your computer.
 
-**1.1.0 Beta 2** is available for review on Windows x64 and Apple silicon Macs. Read the [review notes and checksums](docs/phase-9-4-qa.md) before following the [installation steps](#install). The [website](https://rhythm2006.github.io/code-canvas-website/) provides the stable release.
+**[Code Canvas 1.1.0 Beta 2](https://github.com/Rhythm2006/Code-Canvas/releases/tag/v1.1.0-beta.2)** is the latest public release. This is beta software. The Windows installer is unsigned and the Mac app is not notarized. Read the [installation and verification steps](#install) before opening it.
+
+[Windows x64](https://github.com/Rhythm2006/Code-Canvas/releases/download/v1.1.0-beta.2/Code-Canvas-1.1.0-beta.2-x64-Setup.exe) · [Apple silicon Mac](https://github.com/Rhythm2006/Code-Canvas/releases/download/v1.1.0-beta.2/Code-Canvas-1.1.0-beta.2-arm64.dmg) · [SHA-256 checksums](https://github.com/Rhythm2006/Code-Canvas/releases/download/v1.1.0-beta.2/SHA256SUMS.txt)
+
+[Watch the full walkthrough](docs/launch/full-walkthrough.md) · [Try the café project](docs/launch/student-walkthrough.md) · [See test results and known limits](docs/phase-9-4-qa.md)
 
 ```
 ┌───────────────────────────────────────────────────────────┐
@@ -105,7 +109,7 @@ If the check reports `OK`, open the DMG, drag **Code Canvas** into **Application
 codesign --verify --deep --strict --verbose=2 "/Applications/Code Canvas.app"
 ```
 
-The development build has an ad-hoc signature to check bundle integrity. Apple has not verified the developer or notarized the app. If macOS says it cannot verify the developer and you trust this build, use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
+The Beta 2 Mac build has an ad-hoc signature to check bundle integrity. Apple has not verified the developer or notarized the app. If macOS says it cannot verify the developer and you trust this build, use **System Settings → Privacy & Security → Open Anyway** after the first launch attempt.
 
 If the checksum or signature fails, or macOS reports that the app is damaged, stop and check that you downloaded the latest Mac artifact and replaced the old app. Keep Gatekeeper enabled. You can also run the app from source using the instructions below.
 

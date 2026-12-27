@@ -5,6 +5,13 @@ All notable changes to Code Canvas are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0-beta.2](https://github.com/Rhythm2006/Code-Canvas/releases/tag/v1.1.0-beta.2) — 2026-12-27
+
+- Publish the desktop beta for Windows x64 and Apple silicon Macs. See the [installation steps](README.md#install) for platform warnings and checksum verification.
+- Prioritize public entry modules and use package references to distinguish starting points in workspaces.
+- Page large file graphs, show partial scan warnings and keep search available across the index.
+- Check for changes on disk before saving code and drawings. See the [installation tests and known limits](docs/phase-9-4-qa.md).
+
 ## 1.1.0-beta.1 — Unreleased
 
 - Explore project structure on Windows x64 and Apple silicon Macs. Select a connection to open its source, trace a feature across files, or inspect what depends on a file.
